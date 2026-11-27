@@ -1,0 +1,15 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-typeset
+stage: P6b
+order: 110
+title: 排版（LaTeX 派生 + 回读校验）
+target: 50-typeset/latex/main.tex
+depends_on: [task-assembly-audit]
+assertions:
+  - {type: "globs", id: "A1", patterns: ["50-typeset/**/*"], min: 1}
+  - {type: "files", id: "A2", paths: ["50-typeset/latex/main.tex"]}
+ac: >
+  tex 为派生物（% GENERATED 标头）；--check 字节一致、--verify 结构回读通过；作者/文献/图源人工补齐。

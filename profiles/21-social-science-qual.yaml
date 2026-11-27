@@ -1,0 +1,35 @@
+# 社科·定性（访谈/民族志/文本分析：编码本、饱和度、反身性、COREQ/SRQR）
+schema: 1
+id: 21-social-science-qual
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [qualitative]
+  publisher: any
+  language: [en, zh]
+  reporting: [coreq, srqr]
+
+evidence_policy:
+  baseline_required: true
+  n_disclosure: true
+  statistical_wording: false     # 定性档不适用统计措辞；改由 saturation/coder_agreement 管
+  raw_vs_processed: true
+  causal_wording: strict
+  sampling_frame: true           # 目的性抽样：抽样逻辑与信息力（information power）须写明
+  coder_agreement: true          # 双编码 + κ/α；单人编码须声明并降级结论
+  reflexivity: true              # 研究者位置与预设须显式声明（反身性）
+  saturation: true               # 饱和判据（新增码枯竭/类别稳定）须写清
+  member_checking: true          # 受访者核验或同行审议（至少一项）
+
+back_matter: [reflexivity-statement]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["10-data/14-codebook.md", "10-data/15-saturation.md"]
+
+notes: >
+  定性档的实质判断压到 AC 文本与评审环 L2 层；机检只保证「编码本存在 + 饱和记录存在 +
+  引语可回溯到访谈编号」。引语必须带受访者编号与行号，不得改写语气。

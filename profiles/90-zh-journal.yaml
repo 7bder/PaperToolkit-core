@@ -1,0 +1,29 @@
+# 中文期刊叠加档（GB/T 7714 引用制 + 中文字数口径；docx 后端待 M7c）
+# 叠加用法：单用（自科中文刊）或与他档组合（见 91-zh-social）
+schema: 1
+id: 90-zh-journal
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [experiment, survey, qualitative, secondary, simulation]
+  publisher: cn-journal
+  language: [zh]
+  reporting: []
+
+evidence_policy:
+  zh_word_count: true            # 正文字数口径按目标刊（含/不含摘要、图表题注）显式声明
+  zh_term_consistency: true      # 术语首现给英文原文，其后统一中文，不得混用
+
+back_matter: [zh-abstract, zh-keywords]
+
+fragments: [citation-gbt7714]
+
+# 中文刊硬门槛：中文摘要与关键词是投稿包必备（基类的 6 件后页之外）
+assertion_floor:
+  - type: files
+    paths: ["60-submission/zh-abstract.md"]
+
+notes: >
+  引用制碎片 static/citation-gbt7714.md 进工单头「引用碎片」行，P4/P6 按此写；
+  排版后端：M7c 之前中文稿仍走 LaTeX（ctex），docx 后端到位后切 --backend docx。

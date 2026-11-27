@@ -1,0 +1,26 @@
+# 中文社科期刊（叠加样例：list-extends 组合 20-social-science-survey 与 zh 增量）
+# 用途：中文刊 + 问卷/SP 情景这类最常见组合，避免为了 zh 丢掉社科的 policy 加严
+schema: 1
+id: 91-zh-social
+extends: [20-social-science-survey]
+
+axes:
+  language: [zh]
+
+evidence_policy:
+  zh_word_count: true
+  zh_term_consistency: true
+
+back_matter: [zh-abstract, zh-keywords]
+
+fragments: [citation-gbt7714]
+
+# 中文刊硬门槛：中文摘要与关键词是投稿包必备（基类的 6 件后页之外）
+assertion_floor:
+  - type: files
+    paths: ["60-submission/zh-abstract.md"]
+
+notes: >
+  组合语义：`extends` 列表按序合并（后者覆盖标量、追加 fragments/back_matter/assertion_floor）；
+  `axes.evidence_form` / `axes.reporting` 属"收窄轴"，子档声明即最终值（不并集），
+  故本档不重复声明，继承 20 档的 survey + strobe。

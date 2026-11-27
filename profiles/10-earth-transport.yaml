@@ -1,0 +1,35 @@
+# 地学 / 交通 / 城市空间（地理空间口径 + 面板与刷卡数据 + 敏感性窗口；出处 P03 深圳地铁-公交换乘网络）
+schema: 1
+id: 10-earth-transport
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [survey, secondary, simulation]
+  publisher: any
+  language: [en]
+  reporting: [strobe]
+
+evidence_policy:
+  baseline_required: true
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: guarded
+  sampling_frame: true           # 抽样框/覆盖范围（站点或社区）须写明
+  spatial_unit_disclosure: true  # 空间单元（街道/网格/站点缓冲区）与投影/坐标系必须披露
+  sensitivity_window: true       # 时间窗口敏感性（高峰/平峰/节假日）须报
+  zone_system_stability: true    # 分区体系变更（行政区划/线路改号）须做口径对齐
+
+back_matter: [data-availability, map-data-source]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["10-data/12-spatial-audit.md"]
+
+notes: >
+  空间单元与坐标系属方法口径：缺则任何"空间差异"结论不得写；
+  地图图件须标数据来源与审图号（涉中国地图时按合规要求，不得用未审图源）；
+  分区体系变更导致的可比性问题必须显式说明，不得静默合并。

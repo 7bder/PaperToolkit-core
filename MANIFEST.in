@@ -1,0 +1,22 @@
+# PaperToolkit 发布面白名单（唯一真源）
+# 发布面 = 本白名单；守卫 10-doc-refs.py 与一本账以本文件为准。
+
+include VERSION
+include MANIFEST.in
+include LICENSE
+include SKILL.md
+include README.md
+include CHANGELOG.md
+include install.py
+
+recursive-include contracts *.json *.md *.yaml
+recursive-include profiles *.yaml
+recursive-include modes *.yaml
+recursive-include references *.md
+recursive-include static *.md *.yaml
+recursive-include assets *.json *.md *.yaml
+recursive-include adapters *.py
+recursive-include tools *.py
+recursive-include scripts *.py
+
+# 开发层（不入发布面）：design/ build/ reports/ .orchd/

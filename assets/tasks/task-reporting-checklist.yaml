@@ -1,0 +1,32 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8、references/70-profiles.md、
+# contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-reporting-checklist
+stage: P5
+order: 95
+title: 报告规范逐条对照（{std}）
+target: 40-review/reporting-{std}.md
+depends_on: [task-traceability]
+# 按 profile 的 axes.reporting 展开：一档声明几个规范就生成几条任务（id 加 -<std> 后缀）
+for_each: reporting
+assertions:
+  - {type: "files", id: "A1", paths: ["40-review/reporting-{std}.md"]}
+  # A2：防「同一句话复制 N 遍」凑够条数。min_rows 由生成期按 static/manifest.yaml
+  # 的 items 落实（逐条覆盖），distinct_min = round(items × ratio)（允许少量条目共用
+  # 同一节，如多条都落在「方法」）。能力边界：只拦机械凑数，内容对不对归评审环 L2。
+  - type: count_distinct
+    id: A2
+    count_distinct:
+      path: 40-review/reporting-{std}.md
+      column: 稿件定位
+      min_rows: "{items}"
+      distinct_ratio: 0.7
+      exclude: ["全文", "—", "-", "NA", "n/a", "无", "待补"]
+ac: >
+  表头逐字照抄 assets/reporting-checklist.template.md（列名即判据定位键，改名即形态错）；
+  按 static/reporting/{std}.md 的条目逐条填 状态（yes/partial/no/NA）+ 稿件定位 + 未满足修法，
+  行数须覆盖该规范的条目数（static/manifest.yaml 的 items）。状态为 no 且无修法的条目不得进定稿（P6b）；
+  引用条目要能回溯到节/表/行——写「全文」等于未填（A2 的 exclude 会把它剔除，整列如此即红）。
+  机检只保证「条数齐、定位不重复」；定位是否真的指对地方，归评审环 L2 层。

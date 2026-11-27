@@ -1,0 +1,35 @@
+# 社科·调查观察（抽样框 / 信效度 / κ-α / STROBE / 因果措辞加严；出处 5-revision 重庆老年人公交调查）
+schema: 1
+id: 20-social-science-survey
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [survey]
+  publisher: any
+  language: [en, zh]
+  reporting: [strobe]
+
+evidence_policy:
+  baseline_required: true
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: strict         # 观察性 + 非概率抽样：禁 causes/leads to，只可 associated with
+  sampling_frame: true           # 抽样框来源/方法/应答率（AAPOR）；便利样本禁外推
+  instrument_validity: true      # α / CR / AVE 或同类证据；缺失登记 G 缺口，不得臆造
+  coder_agreement: true          # κ≥0.61 / α≥0.667 可发表下沿；α≥0.80 才支撑主结论
+  common_method_bias: true       # 同源偏差（Harman 单因子 / 标记变量）须检验或说明
+
+back_matter: [sampling-statement]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["10-data/13-instrument.md"]
+
+notes: >
+  信效度报告口径：AVE 低于 0.50 时必须给"为何可接受"的论证 + 精化构念的稳健性检验，
+  且相应结论降级为探索性（评审环 L2 层会追这一条）；
+  样本与目标人群的描述统计对比属代表性证据，缺则"代表性"一词不得使用。

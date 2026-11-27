@@ -1,0 +1,59 @@
+# static 碎片库索引（L1 知识层）
+# 约束（scripts/guards/10-doc-refs.py 双向校验）：
+#   ① manifest 声明的 path 必须存在于磁盘；② 磁盘上的碎片必须在 manifest 声明（无未登记文件）。
+# 加一个碎片 = 加一个文件 + 加一行声明；profile 用 fragments / axes.reporting 引用。
+schema: 1
+
+fragments:
+  - id: citation-gbt7714
+    path: static/citation-gbt7714.md
+    axis: language
+    applies_to: ["90-zh-journal", "91-zh-social"]
+    role: 引用制
+    status: 可用（要点与检查项；逐条措辞以 GB/T 7714 现行版与目标刊须知为准）
+    consumed_by: ["profile.fragments", "工单头『引用碎片』行"]
+
+  - id: strobe
+    path: static/reporting/strobe.md
+    axis: reporting
+    applies_to: ["10-earth-transport", "20-social-science-survey", "22-social-science-secondary"]
+    role: 报告规范
+    items: 22
+    status: 可用（条目主题级；三版差异以 STROBE 官方清单为准）
+    consumed_by: ["profile.axes.reporting", "task-reporting-checklist 逐条对照任务"]
+
+  - id: consort
+    path: static/reporting/consort.md
+    axis: reporting
+    applies_to: ["10-clinical"]
+    role: 报告规范
+    items: 25
+    status: 可用（条目主题级；RCT 专属，观察性部分用 strobe）
+    consumed_by: ["profile.axes.reporting", "task-reporting-checklist 逐条对照任务"]
+
+  - id: prisma
+    path: static/reporting/prisma.md
+    axis: reporting
+    applies_to: []          # 综述型稿件使用；当前 data-first 主线不含 review 起点
+    role: 报告规范
+    items: 27
+    status: 可用（条目主题级；供 review 起点使用，暂未挂档）
+    consumed_by: ["profile.axes.reporting"]
+
+  - id: coreq
+    path: static/reporting/coreq.md
+    axis: reporting
+    applies_to: ["21-social-science-qual"]
+    role: 报告规范
+    items: 32
+    status: 可用（条目主题级；3 域 32 条）
+    consumed_by: ["profile.axes.reporting", "task-reporting-checklist 逐条对照任务"]
+
+  - id: srqr
+    path: static/reporting/srqr.md
+    axis: reporting
+    applies_to: ["21-social-science-qual"]
+    role: 报告规范
+    items: 21
+    status: 可用（条目主题级；与 coreq 并用）
+    consumed_by: ["profile.axes.reporting", "task-reporting-checklist 逐条对照任务"]

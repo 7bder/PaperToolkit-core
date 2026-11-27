@@ -1,0 +1,20 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8、contracts/worklist.schema.md
+# 与 contracts/review-loop.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-review-loop
+stage: P6a
+order: 100
+title: 评审环（多评审人 + 裁定 + 配对返修 + 收敛）
+target: 40-review/40-comments.md
+depends_on: [task-assembly-audit]
+assertions:
+  - {type: "files", id: "A1", paths: ["40-review/40-comments.md", "40-review/41-response-to-review.md", "40-review/43-round-summary.md"]}
+  - {type: "globs", id: "A2", patterns: ["40-review/42-round-plan-r*-*.md"], min: 1}
+  # 收敛判据（契约 §7）：连续两轮无新增 CRITICAL/MAJOR 才放行 P6b
+  - {type: "run", id: "A3", cmd: ["python", "skills/papertoolkit/tools/review-pair.py", "--project", ".", "--require-converged"]}
+ac: >
+  每位评审人独立出意见并归层（L1–L6）；意见逐条由作者裁定（G22，agent 只填 pending）；
+  accept 必须有配对返修行且写清改了什么；未授权改动以孤儿返修行判红；
+  连续两轮无新增 CRITICAL/MAJOR（收敛）后方可进 P6b。

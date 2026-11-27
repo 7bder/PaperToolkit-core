@@ -1,0 +1,16 @@
+{
+  "name": "PaperToolkit-core",
+  "version": "1.0.0",
+  "built_at": "2026-11-28",
+  "source_repo": "C:/VibeCoding/skills/V2-PaperToolkit",
+  "source_commit": "f95ffd76e5ee9ab42d57333894593dfcfade4940",
+  "source_commit_date": "2026-11-28T00:03:26+08:00",
+  "assembly": "按 MANIFEST.in 白名单组装（唯一真源）",
+  "excluded": ["design/", "ROADMAP.md", ".git/", ".gitignore", ".workbuddy/", "__pycache__/", "build/"],
+  "note": "本目录是发布面，不是开发场所。改工具请回源仓，否则下次组装会被覆盖。",
+  "verification": {
+    "suite": "4 guards + 10 tool selftests",
+    "result": "all rc=0",
+    "install_check": "install.py --project <dir> --check -> rc=0 (72 files)"
+  }
+}

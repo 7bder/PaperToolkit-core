@@ -1,0 +1,33 @@
+# 临床 / 健康服务（实验或观察；CONSORT-STROBE 双规范）
+schema: 1
+id: 10-clinical
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [experiment, survey]
+  publisher: any
+  language: [en]
+  reporting: [consort, strobe]
+
+evidence_policy:
+  baseline_required: true
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: guarded       # 观察性设计禁因果措辞；RCT 才可确证
+  effect_size_ci: true          # 主效应必报效应量 + 95% CI（不止 p）
+  ethics_registration: true     # 伦理批件号 / 试验注册号是硬门槛
+  missing_data_policy: true     # 缺失机制与处理须显式（LOCF/多重插补/完整病例）
+
+back_matter: [ethics-statement, trial-registration]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["00-admin/07-ethics.md"]
+
+notes: >
+  伦理批件与注册号属四类事实，缺则登记 G 缺口进工单；
+  `static/reporting/consort.md` 与 `strobe.md` 的逐条对照表由报告规范任务产出。

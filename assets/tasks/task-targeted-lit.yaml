@@ -1,0 +1,14 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-targeted-lit
+stage: P3
+order: 60
+title: 定向文献六段（targeting）
+target: 20-lit/22-refs.json
+depends_on: [task-claim-demand]
+assertions:
+  - {type: "json_files", id: "A1", paths: ["20-lit/22-refs.json"]}
+ac: >
+  六段齐（发现→验真→全文→归一→审计→落位）；四态由 refs-gate 判定；strict 门下假 DOI 必红。

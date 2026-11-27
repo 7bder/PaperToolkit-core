@@ -1,0 +1,18 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-feasibility-round
+stage: P1
+order: 20
+title: 可行性分析轮（step 四件套 + 可复算）
+target: analysis/manifest.json
+depends_on: [task-audit-data]
+assertions:
+  - {type: "files", id: "A1", paths: ["analysis/manifest.json", "analysis/plan-feasibility.md"]}
+  # per_dir：每个 step 目录各自四件齐（不是「总数凑够」——一个 step 蒙不过去，F-7）
+  - {type: "globs", id: "A2", per_dir: true, min: 1, patterns: ["analysis/steps/*/step.py", "analysis/steps/*/step.md", "analysis/steps/*/notebook.ipynb", "analysis/steps/*/summary.json"]}
+  - {type: "recompute", id: "A3", from_manifest: true, tolerance: 1e-06}
+ac: >
+  manifest 每 step 带 hypothesis（跑前）/outcome（跑后）/params
+  稳健性段/summary_keys；每个 step 目录四件套齐；recompute 断言逐 step 复算并按 tolerance 比对。

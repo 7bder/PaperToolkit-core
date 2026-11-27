@@ -1,0 +1,33 @@
+# 社科·二手数据 / 政策文本（来源登记、版本与获取日期、复算边界）
+schema: 1
+id: 22-social-science-secondary
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [secondary]
+  publisher: any
+  language: [en, zh]
+  reporting: [strobe]
+
+evidence_policy:
+  baseline_required: true
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: strict
+  source_registry: true          # 每个数据源：发布方/版本/获取日期/口径定义
+  recompute_boundary: true       # 哪些量能由原始表复算、哪些只能引用发布值，须分清
+  vintage_consistency: true      # 跨年比较须核对口径与统计范围是否变化
+
+back_matter: [data-availability]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["10-data/16-source-registry.md"]
+
+notes: >
+  二手数据的"数据事实"（发布日期、口径、修订情况）属四类事实：只能来自发布文件，
+  agent 不得推断；版本更新导致的口径变化必须重跑受影响的复算并在盘点表留痕。

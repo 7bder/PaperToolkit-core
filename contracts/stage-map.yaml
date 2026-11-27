@@ -1,0 +1,48 @@
+# 阶段号 ↔ P 编号唯一对照（L0 契约）
+# 真源：本文件。references/00-project-layout.md 只做操作手册，不重复定义阶段号。
+schema: 1
+description: "PaperToolkit 阶段号、执行序与产物落点的唯一对照表"
+# 执行序刻意与编号倒置：P1 → P0.5 → P0，之后才是 P2 主干。
+execution_order: [P1, P0.5, P0, P2, P3, P4, P5, P6a, P6b, P6c]
+stages:
+  P1:
+    name: "数据盘点"
+    kind: prelude
+    output: "10-data/10-audit.md"
+  P0.5:
+    name: "定位性文献轮（scoping）"
+    kind: prelude
+    output: "00-admin/06-storyline-options.md"
+  P0:
+    name: "故事线收敛"
+    kind: prelude
+    gate: "G8"
+    output: "00-admin/00-plan.md"
+  P2:
+    name: "claim 需求单"
+    kind: main
+    output: "20-lit/20-claims-map.md"
+  P3:
+    name: "定向文献（targeting）"
+    kind: main
+    output: "20-lit/22-refs.json"
+  P4:
+    name: "逐节撰写"
+    kind: main
+    output: "30-manuscript/sections/"
+  P5:
+    name: "合稿审计"
+    kind: main
+    output: "30-manuscript/full-manuscript.md"
+  P6a:
+    name: "评审环"
+    kind: main
+    output: "40-review/50-review-report.md"
+  P6b:
+    name: "排版"
+    kind: main
+    output: "50-typeset/"
+  P6c:
+    name: "投稿包"
+    kind: main
+    output: "60-submission/README.md"

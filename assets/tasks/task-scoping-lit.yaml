@@ -1,0 +1,15 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-scoping-lit
+stage: P0.5
+order: 30
+title: 定位性文献轮（scoping，≤30 条 / B 级即入）
+target: 00-admin/06-storyline-options.md
+assertions:
+  - {type: "files", id: "A1", paths: ["00-admin/06-storyline-options.md"]}
+  - {type: "globs", id: "A2", patterns: ["20-lit/23-scoping-*.md"], min: 1}
+ac: >
+  scoping 配额由 mode 的 scoping_quota 硬拦（refs-gate --round
+  scoping）；只服务定位，不建库、不追全文。

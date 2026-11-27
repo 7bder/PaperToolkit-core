@@ -1,0 +1,15 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-storyline-converge
+stage: P0
+order: 40
+title: 故事线收敛（人工闸门 G8）
+target: 00-admin/00-plan.md
+depends_on: [task-scoping-lit]
+assertions:
+  - {type: "files", id: "A1", paths: ["00-admin/00-plan.md", "00-admin/02-skeleton.md"]}
+  - {type: "files", id: "A2", paths: ["00-admin/04-decisions.md"]}
+ac: >
+  故事线与目标刊层级由用户裁定（G8）；plan 含 RQ ↔ 指标 ↔ 方法 ↔ 数据列 ↔ 预期发现(H) 映射。

@@ -1,0 +1,39 @@
+{
+  "title": "<稿件标题>",
+  "sections": [
+    {
+      "heading": "1. Introduction",
+      "path": "30-manuscript/sections/31-intro.md"
+    },
+    {
+      "heading": "2. Methods",
+      "path": "30-manuscript/sections/32-methods.md"
+    },
+    {
+      "heading": "3. Results",
+      "path": "30-manuscript/sections/33-results.md"
+    },
+    {
+      "heading": "4. Discussion",
+      "path": "30-manuscript/sections/34-discussion.md"
+    },
+    {
+      "heading": "5. Conclusion",
+      "path": "30-manuscript/sections/35-conclusion.md"
+    }
+  ],
+  "figures": [
+    {
+      "number": 1,
+      "caption": "<图注：只写事实与条件，不写结论>"
+    }
+  ],
+  "tables": [
+    {
+      "number": 1,
+      "caption": "<表注：写明统计口径与 n>"
+    }
+  ],
+  "references_pointer": "20-lit/22-refs.json",
+  "todo_pointer": "00-admin/05-todos.md"
+}

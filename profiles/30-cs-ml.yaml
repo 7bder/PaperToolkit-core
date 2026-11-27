@@ -1,0 +1,34 @@
+# CS / ML（baseline 原文核对 / 复现声明 / 算力与环境披露）
+schema: 1
+id: 30-cs-ml
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [experiment, simulation]
+  publisher: any
+  language: [en]
+  reporting: []
+
+evidence_policy:
+  baseline_required: true        # 对比必须指同一数据集/同一划分下的原文数字与出处
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: guarded
+  baseline_reproduction: true    # 复现的 baseline 与引用数字不一致时须说明（超参/划分/预处理）
+  compute_disclosure: true       # 硬件、训练时长、随机种子与重复次数
+  ablation_required: true        # 每个新增组件都要有去除实验，否则不得声称其贡献
+  data_leakage_check: true       # 划分前是否泄漏（同源样本/时间穿越）须显式排查
+
+back_matter: [reproducibility-statement]
+
+fragments: []
+
+assertion_floor:
+  - type: files
+    paths: ["analysis/reproduce.md"]
+
+notes: >
+  "SOTA / 显著优于"类措辞必须具备：同划分、同指标、≥3 seed 的均值与离散度；
+  单次运行的提升不得写成 significant。

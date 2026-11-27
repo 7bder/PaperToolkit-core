@@ -1,0 +1,15 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-assembly-audit
+stage: P5
+order: 90
+title: 合稿审计（顺序/一致性/待确认项）
+target: 30-manuscript/full-manuscript.md
+depends_on: [task-section-draft]
+assertions:
+  - {type: "files", id: "A1", paths: ["30-manuscript/full-manuscript.md", "30-manuscript/30-draft-order.json"]}
+  - {type: "globs", id: "A2", patterns: ["30-manuscript/sections/*.md"], min: 1}
+ac: >
+  合稿逐字节可复现（--check）；引用↔文献表、图表编号↔提及、术语三类一致；待确认项清零或逐条裁定。

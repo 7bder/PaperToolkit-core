@@ -1,0 +1,14 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-claim-demand
+stage: P2
+order: 50
+title: claim 需求单（含骨架契约）
+target: 20-lit/20-claims-map.md
+depends_on: [task-storyline-converge]
+assertions:
+  - {type: "files", id: "A1", paths: ["20-lit/20-claims-map.md"]}
+ac: >
+  每条 claim 有 claim_id/陈述句/证据/门限/needs/边界/状态；needs 是 P3 定向检索的唯一输入。

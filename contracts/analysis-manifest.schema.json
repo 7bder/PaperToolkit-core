@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paper-toolkit.local/contracts/analysis-manifest.schema.json",
+  "title": "analysis/manifest.json",
+  "description": "分析域唯一真源（L0 契约，引擎无关、领域无关）。steps 描述每个分析步骤的输入/输出/参数/假设/结局/复算能力。字段名冻结（CHANGELOG D-3）。",
+  "type": "object",
+  "required": ["schema", "steps", "fingerprint", "generated_at"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "type": "integer", "const": 2, "description": "契约版本号；消费端拒绝非 2 静默通过" },
+    "generated_at": { "type": "string", "description": "ISO8601 生成时间" },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "全体 steps 的 source_hash/outcome 汇总指纹；任一变化 → 引用其 summary_keys 的正文/图表 stale 硬 FAIL"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/step" }
+    }
+  },
+  "definitions": {
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "ioItem": {
+      "type": "object",
+      "required": ["path", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "description": "相对论文项目根路径，一律 ASCII kebab-case" },
+        "kind": { "enum": ["raw", "data", "figure", "table", "report", "external"] },
+        "hash": { "$ref": "#/definitions/hash" }
+      }
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "id", "round", "hypothesis", "outcome", "superseded_by",
+        "inputs", "outputs", "params", "summary_keys",
+        "claims", "recomputable", "source_hash", "run"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[0-9]{2}-[a-z0-9-]+$", "description": "NN-kebab，NN 为步骤顺序位" },
+        "round": { "enum": ["feasibility", "demand"], "description": "可行性轮 / 需求轮" },
+        "hypothesis": {
+          "type": ["string", "null"],
+          "description": "跑前登记预期（P03 实证：假设先于分析写下）。无假设写 null，并在 step.md 给理由。"
+        },
+        "outcome": {
+          "enum": ["confirmed", "refuted", "exploratory", "pending"],
+          "description": "跑后回填。refuted 且无 superseded_by 但 claims 仍被正文引用 → 硬 FAIL。"
+        },
+        "superseded_by": {
+          "type": ["string", "null"],
+          "description": "转向协议：旧 step 不删、指向取代它的新 step id；无则 null"
+        },
+        "inputs": { "type": "array", "items": { "$ref": "#/definitions/ioItem" } },
+        "outputs": {
+          "type": "array",
+          "minItems": 1,
+          "description": "中间产物必须落盘 out/；不允许内存态接力",
+          "items": { "$ref": "#/definitions/ioItem" }
+        },
+        "params": {
+          "type": "object",
+          "description": "必含稳健性段：主口径 + 已测替代值（如 window_min=30 且 windows_tested=[15,30,45,60]）",
+          "minProperties": 1
+        },
+        "summary_keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "可被正文/图表引用的结论数值键；须 ⊆ summary.json 顶层键且非空"
+        },
+        "claims": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^C-[0-9]+$" },
+          "description": "本 step 支撑的 claim_id 列表"
+        },
+        "recomputable": {
+          "type": "boolean",
+          "description": "true=有数据有代码可复算；接 external 结果必须 false，不得当 direct-data 用"
+        },
+        "source_hash": { "$ref": "#/definitions/hash", "description": "输入数据源哈希；变化 → fingerprint 变 → stale FAIL" },
+        "run": { "type": "string", "minLength": 1, "description": "复现命令，如 python analysis/steps/02-xxx/step.py" }
+      }
+    }
+  }
+}

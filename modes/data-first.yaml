@@ -1,0 +1,52 @@
+# 入口模式 · data-first（E1：只有原始数据，从 0 全套）
+# L1 知识层 · 数据文件（非代码）· 由 adapters/gen-worklist-track.py 读取实例化
+schema: 1
+id: data-first
+trigger: "已有一组原始数据，目标是发掘故事线并成稿（对应 DESIGN §4.3 场景 E1）"
+
+# 分流问卷：agent 逐项问，答案落 00-admin/06-intake.md，用户签字后 mode 生效
+intake_questions:
+  - 数据规模 / 格式 / 时间跨度分别是多少？
+  - 是否有字段说明或数据字典（无则登记 G 缺口）？
+  - 是否存在多组可独立成篇的数据（是 → 建议改用 multi-paper）？
+  - 目标学科领域与目标刊层级（冲-稳-备三档）？
+
+# 自动清点规则：intake-scan.py 据此扫既有目录，产出资产清单
+inventory_scan:
+  data_globs: ["**/*.csv", "**/*.xlsx", "**/*.xls", "**/*.parquet", "**/*.txt", "**/*.json"]
+  doc_globs: ["**/*.md", "**/*.pdf", "**/*.docx"]
+  binary_globs: ["**/*.opju", "**/*.mdb", "**/*.sav", "**/*.dta"]
+  note: "命中 binary_globs 者属人工闸门（agent 读不了），一律 external 或工单"
+
+# 所有既有资产不享受默认信任，必须过采纳三态（verified / external / gap）
+adoption: required
+
+# 前导段：执行序 P1 → P0.5 → P0（刻意与载体编号倒置，见 DESIGN §4.3）
+prelude_stages:
+  - P1     # 数据盘点 → 10-data/10-audit.md（字段/规模/质量/G 缺口/口径）
+  - P0.5   # 定位性文献轮（scoping）：≤30 条、B 级即入、只服务定位，产出 06-storyline-options.md
+  - P0     # 故事线收敛（人工闸门）→ 00-plan.md
+
+# scoping 轮配额（refs-gate --round scoping 硬拦；超限 rc≠0）
+scoping_quota: 30
+
+# 汇入主干的位置：P2 之后所有 mode 完全汇合（顺序铁律）
+entry_point: P2
+
+# 回填任务模板 id（生成期实例化到 tools/worklist-tasks.md）
+backfill_tasks:
+  - task-audit-data
+  - task-feasibility-round
+  - task-scoping-lit
+  - task-storyline-converge
+
+# 人工闸门：agent 永不拍板（编号对齐 DESIGN §8.1）
+human_gates:
+  - G1 入口模式选择
+  - G2 数据处理方案确认（清洗规则 / 主口径与敏感性 / 数据日期认定）
+  - G3 自定义指标公式确认
+  - G8 故事线收敛与目标刊层级
+  - G7 转向裁定
+
+# 主干段（P2 起，所有 mode 共用）
+main_stages: [P2, P3, P4, P5, P6a, P6b, P6c]

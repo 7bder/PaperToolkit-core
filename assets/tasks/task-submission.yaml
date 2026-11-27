@@ -1,0 +1,15 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-submission
+stage: P6c
+order: 120
+title: 投稿包（清单/声明/终校）
+target: 60-submission/README.md
+depends_on: [task-typeset]
+floor: true
+assertions:
+  - {type: "files", id: "A1", paths: ["60-submission/README.md", "60-submission/cover-letter.md"]}
+ac: >
+  投稿清单齐；四类事实（作者/文献/基金致谢/数据）全部有出处；投稿前终校由人签字。

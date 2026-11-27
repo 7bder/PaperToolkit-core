@@ -1,0 +1,22 @@
+{
+  "schema": 2,
+  "tasks": [
+    {
+      "task": "task-example",
+      "description": "TODO：一句话说明本任务验收什么",
+      "assertions": [
+        {
+          "type": "files",
+          "id": "A1",
+          "paths": ["00-admin/00-plan.md"]
+        },
+        {
+          "type": "json_files",
+          "id": "A2",
+          "paths": ["20-lit/22-refs.json"],
+          "keys": ["items"]
+        }
+      ]
+    }
+  ]
+}

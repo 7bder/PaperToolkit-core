@@ -1,0 +1,117 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paper-toolkit.local/contracts/verify-manifest.schema.json",
+  "title": "tools/verify-manifest.json",
+  "description": "机检判据契约。一个文件承载多个任务（task-<id> → 断言集合），与 verify_command 形态 `python tools/verify.py task-<id>` 对齐。断言语义集合只增不减。空断言 = 形态错（rc=2）。",
+  "type": "object",
+  "required": ["schema", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "type": "integer",
+      "const": 2,
+      "description": "断言 schema 版本头；verify.py 拒绝旧版本静默通过（须显式迁移，CHANGELOG D-4）"
+    },
+    "manifest_fingerprint": {
+      "type": ["string", "null"],
+      "description": "生成工单时 analysis/manifest.json 的指纹（F-4）。verify.py 比对当前值，不一致即提示『工单已过期』，但不改退出码"
+    },
+    "analysis_steps": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "生成工单时 manifest 的 step 数（与指纹一起构成新鲜度证据）"
+    },
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/definitions/taskEntry" }
+    }
+  },
+  "definitions": {
+    "taskEntry": {
+      "type": "object",
+      "required": ["task", "assertions"],
+      "additionalProperties": false,
+      "properties": {
+        "task": { "type": "string", "pattern": "^task-[a-z0-9-]+$" },
+        "description": { "type": "string" },
+        "depends_on": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^task-[a-z0-9-]+$" },
+          "description": "前置任务（F-6）：只按其结构化断言判完成度；前置未完成 → RESULT: BLOCKED（rc=1），本任务即便断言全过也不算完成"
+        },
+        "assertions": {
+          "type": "array",
+          "minItems": 1,
+          "description": "空断言集即形态错（rc=2）——禁止『静默 PASS』",
+          "items": { "$ref": "#/definitions/assertion" }
+        }
+      }
+    },
+    "assertion": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["files", "json_files", "globs", "absent_paths", "run", "recompute", "trace", "count_distinct"],
+          "description": "files=存在且非空；json_files=存在+严格解码+可选 keys；globs=匹配数下限；absent_paths=禁止存在；run=子进程执行断言；recompute=复算校验；trace=追溯矩阵机检；count_distinct=表格指定列去重数下限（防复制凑数）。新增类型属纯增量，不升 schema 版本；旧 manifest 不含新类型时语义不变"
+        },
+        "id": { "type": "string", "description": "断言局部 id，供 waiver 精确定位" },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "patterns": { "type": "array", "items": { "type": "string" } },
+        "min": { "type": "integer", "minimum": 0, "description": "globs 匹配数下限（per_dir 时 = 目录数下限）" },
+        "per_dir": {
+          "type": "boolean",
+          "default": false,
+          "description": "globs 的逐目录语义（F-7）：各 pattern 须共用同一段目录模式，最后一段为纯文件名；每个命中目录都必须含齐全部文件且非空。关闭时按总命中数判定（可被一个目录蒙过）"
+        },
+        "keys": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "json_files 必须存在的顶层键；值须非空"
+        },
+        "cmd": { "type": "array", "items": { "type": "string" }, "description": "run 断言的 argv（不经过 shell）" },
+        "expect_rc": { "type": "integer", "default": 0 },
+        "recompute": {
+          "type": "object",
+          "description": "recompute 断言：执行 step.run 刷新产物后，校验其 summary.json 的 keys 存在且非空，证明『可复算』",
+          "required": ["step_id", "keys"],
+          "additionalProperties": false,
+          "properties": {
+            "step_id": { "type": "string" },
+            "keys": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "tolerance": { "type": "number", "minimum": 0, "default": 1e-09 }
+          }
+        },
+        "trace": {
+          "type": "object",
+          "description": "trace 断言：追溯矩阵孤儿行数 ≤ allow_orphans；external 证据须已披露",
+          "additionalProperties": false,
+          "properties": {
+            "matrix": { "type": "string", "description": "追溯矩阵路径" },
+            "allow_orphans": { "type": "integer", "default": 0 },
+            "require_external_disclosed": { "type": "boolean", "default": true }
+          }
+        },
+        "count_distinct": {
+          "type": "object",
+          "description": "表格列去重判据（防复制凑数）：解析 Markdown 第一个表，按 column 列统计去重取值数。只拦机械凑数（同一句复制 N 遍），内容对不对归评审环 L2",
+          "additionalProperties": false,
+          "required": ["path", "column"],
+          "properties": {
+            "path": { "type": "string", "description": "Markdown 表格文件的项目相对路径" },
+            "column": { "type": "string", "description": "参与去重统计的列名（须与表头逐字一致，对不上即形态错）" },
+            "min_rows": { "type": "integer", "minimum": 0, "description": "数据行数下限（逐条覆盖：应等于报告规范的条目数）" },
+            "distinct_min": { "type": "integer", "minimum": 0, "description": "该列去重后不同取值的数量下限" },
+            "exclude": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": "合法的空值/占位白名单（如 全文/NA/—），统计前剔除；这是「允许空缺」的唯一留痕方式"
+            }
+          }
+        }
+      }
+    }
+  }
+}

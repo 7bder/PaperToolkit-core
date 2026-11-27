@@ -1,0 +1,13 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-audit-data
+stage: P1
+order: 10
+title: 数据盘点：字段/规模/质量/G 缺口/口径
+target: 10-data/10-audit.md
+assertions:
+  - {type: "files", id: "A1", paths: ["10-data/10-audit.md"]}
+ac: >
+  字段字典、规模、时间跨度、缺失与异常、候选口径、G 缺口 六项齐；无字典即登记 G 缺口，不得凭猜写字段含义。

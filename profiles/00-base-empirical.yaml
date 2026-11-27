@@ -1,0 +1,42 @@
+# 通用经验研究基类（L1 知识层）
+# 各领域档 extends 本基类，只写差异（DESIGN §3.1）。MVP 仅此一档。
+schema: 1
+id: 00-base-empirical
+extends: null
+
+# 四轴：加一刊/一域 = 加一档 + 加一碎片，不动生成器
+axes:
+  paper_type: empirical
+  evidence_form: [experiment, survey, qualitative, secondary, simulation]  # MVP 全含；领域档收窄
+  publisher: any
+  language: [zh, en]
+  reporting: []          # 报告规范库 id 列表，领域档声明，如 [strobe]
+
+# 证据政策：学科差异全部走 policy 与 AC 文本，断言保持领域无关
+evidence_policy:
+  baseline_required: true       # 所有性能/比较型 claim 必须指明参照系
+  n_disclosure: true            # 无 n / 误差棒禁 significantly/greatly 等量化措辞
+  statistical_wording: true     # 统计措辞与设计强度匹配
+  raw_vs_processed: true        # 区分原始件与处理件；专有二进制走人工闸门
+  causal_wording: guarded       # 观察性设计禁"导致/causes"，社科档加严
+
+# 假设预登记与探索/确证区分（P03 实证；基类通用键）
+exploration_vs_confirmatory: true   # step 的 hypothesis 跑前登记、outcome 跑后回填
+
+# 后页（back-matter）必备件；基金号只能用户给（四类事实不得编造红线）
+back_matter: [limitations, funding, coi, ai-disclosure, data-availability, credit]
+
+# 引用碎片：本基类不声明；如 90-zh-journal 声明 [citation-gbt7714]
+fragments: []
+
+# 断言下限（领域无关的结构性下限；实质判断压到 AC 文本与评审环 L2 层）
+assertion_floor:
+  - type: files
+    paths: ["00-admin/00-plan.md", "00-admin/02-skeleton.md"]
+  - type: files
+    paths: ["20-lit/20-claims-map.md"]
+  - type: json_files
+    paths: ["20-lit/22-refs.json"]
+
+# 主体阶段序（P2 之后不可颠倒）
+main_flow: [P2-claim-demand, P3-targeted-lit, P4-section-draft, P5-assembly-audit, P6a-review, P6b-typeset, P6c-submission]

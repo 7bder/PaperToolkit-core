@@ -1,0 +1,14 @@
+# 任务模板（L1 知识层，数据文件）：新增任务 = 加一个 yaml，不改生成器。
+# 契约见 references/40-analysis-pipeline.md §8 与 contracts/worklist.schema.md。
+# 断言形态与 tools/verify.py 一一对应：files / json_files / globs / absent_paths / run / recompute / trace。
+
+id: task-section-draft
+stage: P4
+order: 70
+title: 逐节撰写
+target: 30-manuscript/sections
+depends_on: [task-claim-demand]
+assertions:
+  - {type: "globs", id: "A1", patterns: ["30-manuscript/sections/*.md"], min: 1}
+ac: >
+  每节只写 claim 支撑的句子；无证据句降级或删；作者确认项用 [待确认] 标记（合稿时上收）。

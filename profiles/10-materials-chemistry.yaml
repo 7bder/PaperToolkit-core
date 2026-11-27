@@ -1,0 +1,35 @@
+# 材料 / 化工 / 涂层（自科·实验形态；出处 paper1：TiO2@SiO2 核壳填料改性棕榈油基 UV 固化涂层）
+# 只写差异：policy 增量 + 碎片 + 断言下限增量（extends 由生成器解析，基类键自动继承）
+schema: 1
+id: 10-materials-chemistry
+extends: 00-base-empirical
+
+axes:
+  paper_type: empirical
+  evidence_form: [experiment]
+  publisher: any
+  language: [en]
+  reporting: []
+
+evidence_policy:
+  baseline_required: true          # 性能 claim 必指参照系（未改性 / 商业样品）
+  n_disclosure: true
+  statistical_wording: true
+  raw_vs_processed: true
+  causal_wording: guarded
+  single_determination_label: true # 单次测量图注须写 "representative result, single determination"
+  proprietary_binary_gate: true    # .opju / .dwg 等专有二进制 = 人工闸门，agent 不解析
+
+# 后页增量：支撑信息与仪器参数表（基类的 6 件自动继承，不重复写）
+back_matter: [supporting-information, instrument-parameters]
+
+fragments: []
+
+# 断言下限增量：图像类原始件必须有来源可回溯清单（paper1 实证：TEM/SEM/XPS 从毕设 PDF 提取）
+assertion_floor:
+  - type: files
+    paths: ["figures/extracted/manifest.md"]
+
+notes: >
+  谱图/图像原始件走 figures/extracted/manifest.md 登记（来源文件、页码、提取方式）；
+  仪器参数（型号/升温速率/气氛）属四类事实，只能来自用户或仪器输出，不得推断。
