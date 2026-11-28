@@ -18,5 +18,6 @@ recursive-include assets *.json *.md *.yaml
 recursive-include adapters *.py
 recursive-include tools *.py
 recursive-include scripts *.py
+recursive-include docs *.md
 
 # 开发层（不入发布面）：design/ build/ reports/ .orchd/

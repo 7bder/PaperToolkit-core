@@ -2,14 +2,16 @@
 
 > 阅读顺序 #40 · 唯一真源是 `analysis/manifest.json`（契约见 `contracts/analysis-manifest.schema.json`）。
 
-## 1. step 单元：同源双形态
+## 1. step 单元：同源双形态（Model A：notebook 为源）
 
 | 文件 | 角色 | 硬规则 |
 |---|---|---|
-| `step.py` | 判据载体 | 幂等、无交互、只读 inputs；只写 `out/`（中间产物）与 step 根 `summary.json`（结论） |
-| `notebook.ipynb` | 过程载体 | 末 cell 必须调用 `step.py`；不得含唯一逻辑 |
+| `notebook.ipynb` | **唯一分析逻辑**（人可读可改） | 干净全量运行可复现；无 `input()`、无隐藏状态、无绝对路径；末 cell 写 `summary.json` |
+| `step.py` | **无头执行器** | 检查输入 → 无头执行 notebook（优先 `nbclient`，缺失时纯 Python 兜底）→ 校验 `summary.json`；**不含分析逻辑** |
 | `step.md` | 说明书 | 目的/输入/输出/参数(含稳健性)/边界/**假设与结局**/claim 映射/复现命令 |
 | `out/` + `summary.json` | 产物与结论 | 中间产物落 `out/`；**结论键落 step 根 `summary.json`**（布局契约 `references/00` §1）；键 ⊆ `summary_keys` 且非空 |
+
+**探索态 vs 判据态**：探索态可改任一 cell 后 Run All Below（允许，但结果不填 `outcome`、不当最终）；判据态必须 Restart & Run All 或 `python step.py`，`summary.json` 以这次干净全量运行为准。局部运行依赖内存态，`recompute` 用的是干净全量运行，二者可能不一致。
 
 > **过程与判据必须同目录**（`analysis/steps/<NN>-<kebab>/`），物理上杜绝"notebook 与 output 分离"的接力反模式。
 
@@ -123,7 +125,7 @@ depends_on: [task-claim-demand]
 python adapters/new-step.py --id 01-clean --round feasibility --project . \
     --summary-key n_rows --summary-key wait_mean \
     --input raw/survey.csv:raw --params window_min=30 --claim C-1 \
-    --hypothesis "预计 n_rows ≈ 556"
+    --hypothesis "预计 n_rows ≈ 556" --kernel-name python3 --timeout 600
 ```
 
 一次生成四件套 + 登记 `analysis/manifest.json`（`schema: 2`，`outcome: pending`，
@@ -133,7 +135,7 @@ python adapters/new-step.py --id 01-clean --round feasibility --project . \
 
 1. **无方案不开跑**：`analysis/plan-<round>.md` 不在盘即 rc=1。确需先搭骨架用
    `--allow-missing-plan`（显式留痕）。
-2. **骨架默认红**：生成的 `step.py` 里 `compute()` 抛 `NotImplementedError` ——
+2. **骨架默认红**：生成的 `notebook.ipynb` 里 `compute()` 抛 `NotImplementedError` ——
    **不产出占位数字**，`recompute` 断言因此先红后绿。任何「先填个 0 让它绿」的做法都会在
    复算比对里暴露（改一个数即 FAIL）。
 

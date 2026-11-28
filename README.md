@@ -1,49 +1,70 @@
-> **这是发布版（PaperToolkit-core v1.1.0）**，按 `MANIFEST.in` 白名单从开发仓
-> `../V2-PaperToolkit/` 组装，源提交 `3f050bd`。本目录自足可跑（`install.py` 自带），
-> 但不是开发场所——改工具请回开发仓改，否则下次组装会被覆盖。
->
-> 开发层不在本目录：`design/`（设计规格、评估与修订记录）、`ROADMAP.md`（里程碑与 backlog）、
-> 各契约与 `assets/README.md` 里「设计出处见 `design/...`」的引用，均指向开发仓。
-> `CHANGELOG.md` 保留原文不改（决策历史不改写），其中提到的 `design/`、`ROADMAP.md` 同理。
+> **发布版说明**：本目录由 V2-PaperToolkit 按 `MANIFEST.in` 组装（源 commit `5fcfc6a4ead31fd51388c142545a55f70e71b2f5`）。
+> `design/`、`ROADMAP.md` 属开发层，不在此发布版；改工具请回源仓。
 
 # PaperToolkit
 
-论文全流程编排技能 —— 把"任意起点的研究资产 → 可投稿稿件"做成契约化、判据化、人工闸门显式的流水线。
+论文全流程编排技能 —— 把「任意起点的研究资产 → 可投稿稿件」做成**契约化、判据化、人工闸门显式**的流水线。
 
-- **版本**：1.0.0
-- **定位**：领域编排技能（不实现状态机，交给编排引擎或工单轨）
-- **唯一实现场景**：`data-first`（有数据找故事）× 工单轨（无引擎即可跑）
-- **路线图**：`ROADMAP.md`（M0–M7b.1 已收口，一次只做一个里程碑）
+- **版本**：`1.1.1`
+- **当前可用**：`data-first`（有数据找故事）× 工单轨（无引擎）
+- **人读手册**：[`docs/README.md`](docs/README.md)
+- **路线图**：`ROADMAP.md`（开发层）
 
 ## 装法
 
 ```bash
-python install.py --project <paper-project-dir>   # vendor 判据件到论文项目 tools/
-python install.py --project <dir> --check          # 核对副本是否过期（rc=1=漂移）
+python install.py --project <paper-project-dir>   # vendor 发布面到论文项目
+python install.py --project <dir> --check         # 核对副本是否过期（rc=1=漂移）
 python install.py --selftest                      # 技能自检
 ```
 
-## 双轨说明
+## 五条阅读路径
+
+| 你想知道 | 看 |
+|---|---|
+| 我只有数据，想从零走一遍 | [`docs/10-workflow.md`](docs/10-workflow.md) |
+| 我已经有半成品 | [`docs/20-starting-points.md`](docs/20-starting-points.md) |
+| 哪里必须我拍板 | [`docs/30-human-gates.md`](docs/30-human-gates.md) |
+| 从 raw 到图表怎么走 | [`docs/12-data-lineage.md`](docs/12-data-lineage.md) |
+| 数据/代码/图表/文本放哪、能不能改 | [`docs/15-storage-rules.md`](docs/15-storage-rules.md) |
+
+## 双轨
 
 | 轨 | 何时用 | 怎么跑 |
 |---|---|---|
-| 工单轨（v1.0 默认） | 无 orchd 引擎 / 单人快跑 | `python adapters/gen-worklist-track.py --mode data-first --project <dir>` → 填 `tools/worklist-tasks.md` → `python tools/verify.py task-<id>` |
-| 引擎轨 | 长周期 / 多 agent / 要 git 纪律 | 由 orchd 消费同一批任务定义（v1.0 未实现 adapter，见 ROADMAP M8） |
+| 工单轨（v1.1 默认） | 无引擎 / 单人快跑 | `gen-worklist-track.py` → 填 `tools/worklist-tasks.md` → `python tools/verify.py task-<id>` |
+| 引擎轨 | 长周期 / 多 agent / 要 git 纪律 | 由 orchd 消费同一批任务定义（v1.1 未实现 adapter，见 ROADMAP M8） |
+
+两轨共用同一批契约与判据；换轨 = 换 adapter，不重做产物。
 
 ## 边界（明确不做）
 
 - **不无人值守**：选题、拆篇、结论采纳、选刊、投稿永远归人；
-- **不自动下载全文**；**不生成数据源以外的结果**；**不绑定任何编排引擎**。
+- **不自动下载全文**；**不生成数据源以外的结果**；**不绑定任何编排引擎**；
+- **四类事实不得编造**：作者信息 / 参考文献内容 / 基金号与致谢 / 数据事实。
 
-## 人工闸门（agent 永不拍板）
+## v1.1 能力与缺口
 
-入口模式选择 · 数据处理方案 · 主口径 · 建模方案 · 模型去留 · 转向裁定 · 选刊终裁 · 标题摘要终确 · 后页声明 · 投稿前终校 · waiver 签发。
+**已交付**：
 
-## v1.0 已交付与已知缺口
+- `data-first` mode × 工单轨；
+- 10 个领域档（`extends` 只写差异 + `for_each: reporting` 展开）+ static 碎片库（GB/T 7714 / STROBE / CONSORT / PRISMA / COREQ / SRQR）；
+- 12 个契约；`verify.py` 8 类断言（含 `count_distinct` 防凑数）+ waiver；
+- `refs-gate.py`（四索引四态 + scoping 配额）；
+- `assemble-draft.py` + `consistency-check.py` + `typeset-latex.py`；
+- `new-step.py`（Model A：notebook 为源，`step.py` 为无头执行器）+ `trace-build.py`；
+- `review-pair.py`（评审环配对 + 收敛判据）；
+- 任务库外置 `assets/tasks/*.yaml`；
+- 6 个守卫（10/25/30/40/50/60）；
+- 人读手册 `docs/`（10 页）。
 
-**已交付**：`data-first` mode × 工单轨；10 个领域档（`extends` 只写差异 + `for_each: reporting` 展开）+ static 碎片库（GB/T 7714 / STROBE / CONSORT / PRISMA / COREQ / SRQR）；8 个契约；`verify.py` 8 类断言（含 `count_distinct` 防复制凑数）+ waiver；`refs-gate.py`（四索引四态 + scoping 配额）；`assemble-draft.py`＋`consistency-check.py`＋`typeset-latex.py`（合稿与 LaTeX 排版链）；`new-step.py`＋`trace-build.py`（step 骨架与三向追溯）；`review-pair.py`（评审环配对 + 收敛判据）；任务库外置 `assets/tasks/*.yaml`；5 个守卫（10/25/30/40/50）。判据带 `per_dir` 逐目录校验与前置 `BLOCKED`，工单带 manifest 新鲜度。
+**已知缺口**（不拦 v1.1，见 `ROADMAP.md` §10）：
 
-**已知缺口**（不拦 v1.0，见 `ROADMAP.md` §10）：其余 5 个 mode；docx 后端（pandoc 3.10 可行性已验证，规范化后可字节级复现）；`paper_type: review` 任务链（现为 rc=1 显式拒绝）；出版社制式碎片；orchd 薄适配（M8 backlog）。
+- 其余 5 个 mode（analysis-first / manuscript-first / idea-first / multi-paper / inherited）；
+- docx 后端；
+- `paper_type: review` 任务链（现为 rc=1 显式拒绝）；
+- 出版社制式碎片；
+- orchd 薄适配（M8 backlog）。
 
 ## 开发层清单
 
@@ -54,5 +75,6 @@ python install.py --selftest                      # 技能自检
 ```
 contracts/ L0 契约   profiles/ modes/ references/ static/ L1 知识
 tools/ L2 判据件     adapters/ L3 适配器      assets/ 模板
-scripts/guards/ 守卫  SKILL.md README.md VERSION MANIFEST.in install.py CHANGELOG.md
+scripts/guards/ 守卫  docs/ 人读手册
+SKILL.md README.md VERSION MANIFEST.in install.py CHANGELOG.md
 ```

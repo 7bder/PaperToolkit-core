@@ -33,7 +33,7 @@ def run_verify(project: Path, task: str) -> int:
 
 def run_verify_out(project: Path, task: str) -> tuple:
     proc = subprocess.run(
-        [sys.executable, str(VERIFY), task, "--project", str(project)],
+        [sys.executable, "-X", "utf8", str(VERIFY), task, "--project", str(project)],
         capture_output=True,
         text=True,
         encoding="utf-8",

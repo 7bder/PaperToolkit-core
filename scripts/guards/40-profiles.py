@@ -158,10 +158,18 @@ def selftest() -> int:
             print(f"  OK   {name}")
 
     mod = _load_gen()
-    base = mod.load_profile(ROOT, "00-base-empirical")
-    prof = mod.load_profile(ROOT, "20-social-science-survey")
-    check("差异识别：20 档至少 3 处", len(_diff_summary(base, prof)) >= 3, True)
-    check("差异识别：20 档含 axes", "axes" in _diff_summary(base, prof), True)
+    base_id = "00-base-empirical"
+    base = mod.load_profile(ROOT, base_id)
+    child_ids = sorted(p.stem for p in (ROOT / "profiles").glob("*.yaml")
+                       if p.stem != base_id)
+    if not child_ids:
+        check("存在可用子档", False, True)
+        return 1
+    child_id = child_ids[0]
+    prof = mod.load_profile(ROOT, child_id)
+    check(f"差异识别：{child_id} 至少 3 处",
+          len(_diff_summary(base, prof)) >= 3, True)
+    check(f"差异识别：{child_id} 含 axes", "axes" in _diff_summary(base, prof), True)
     check("基类自比 → 无差异", _diff_summary(base, base), [])
 
     # 抹平差异的合成档：只剩 id → P-3 必红

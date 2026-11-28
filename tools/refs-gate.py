@@ -32,29 +32,104 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-INDICES = ("openalex", "crossref", "semantic_scholar", "arxiv")
-JSON_INDICES = ("openalex", "crossref", "semantic_scholar")
+try:
+    import yaml
+except Exception:  # pyyaml 缺失时用内置默认端点/限流
+    yaml = None
+
 STATES = ("verified", "id_mismatch", "suspected", "unresolvable")
-SIM_THRESHOLD = 0.70
-MIN_HITS = 2
-MIN_ANSWERED = 2
+ACCESS_STATES = ("fulltext", "abstract-only", "none")
+DEFAULT_SCOPING_MODE = "data-first"
 REGEX_INPUT_BUDGET = 4096
 
-PREFIX = {
-    "openalex": "https://api.openalex.org",
-    "crossref": "https://api.crossref.org",
-    "semantic_scholar": "https://api.semanticscholar.org",
-    "arxiv": "https://export.arxiv.org",
+_DEFAULT_ENDPOINTS = {
+    "indices": {
+        "openalex": "https://api.openalex.org",
+        "crossref": "https://api.crossref.org",
+        "semantic_scholar": "https://api.semanticscholar.org",
+        "arxiv": "https://export.arxiv.org",
+    },
+    "headers": {
+        "user_agent": ("paper-toolkit-refs-gate/{version} "
+                       "(+https://github.com/7bder/PaperToolkit)"),
+        "accept": "application/json, application/atom+xml, text/xml, */*",
+    },
+    "rate": {
+        "min_interval_s": 1.0,
+        "host_interval_s": {"export.arxiv.org": 3.5},
+        "retries": 2,
+        "backoff_s": 2.0,
+        "request_timeout_s": 20,
+        "retry_status": [408, 425, 429, 406, 500, 502, 503, 504],
+    },
+    "thresholds": {"min_hits": 2, "min_answered": 2, "similarity": 0.70},
 }
+_ENDPOINTS_PATH = (Path(__file__).resolve().parent.parent
+                   / "contracts" / "literature-endpoints.yaml")
+
+
+def _load_endpoints() -> dict:
+    data = {}
+    if yaml is not None and _ENDPOINTS_PATH.is_file():
+        try:
+            data = yaml.safe_load(_ENDPOINTS_PATH.read_text(encoding="utf-8")) or {}
+        except Exception:
+            data = {}
+    out = {}
+    for key, default in _DEFAULT_ENDPOINTS.items():
+        value = data.get(key)
+        if isinstance(default, dict) and isinstance(value, dict):
+            merged = dict(default)
+            merged.update(value)
+            out[key] = merged
+        else:
+            out[key] = value if value is not None else default
+    return out
+
+
+ENDPOINTS = _load_endpoints()
+INDICES = tuple(ENDPOINTS["indices"].keys())
+JSON_INDICES = tuple(i for i in INDICES if i != "arxiv")
+PREFIX = dict(ENDPOINTS["indices"])
+
+
+def _read_version() -> str:
+    p = Path(__file__).resolve().parent.parent / "VERSION"
+    try:
+        return p.read_text(encoding="utf-8").strip()
+    except OSError:
+        return "unknown"
+
+
 HEADERS = {
-    "User-Agent": "paper-toolkit-refs-gate/1.0 (+https://github.com/7bder/PaperToolkit)",
-    "Accept": "application/json, application/atom+xml, text/xml, */*",
+    "User-Agent": str(ENDPOINTS["headers"]["user_agent"]).replace(
+        "{version}", _read_version()),
+    "Accept": str(ENDPOINTS["headers"]["accept"]),
 }
-MIN_INTERVAL_S = 1.0
-HOST_INTERVAL_S = {"export.arxiv.org": 3.5}
-RETRIES = 2
-BACKOFF_S = 2.0
-RETRY_STATUS = (408, 425, 429, 406, 500, 502, 503, 504)
+MIN_INTERVAL_S = float(ENDPOINTS["rate"]["min_interval_s"])
+HOST_INTERVAL_S = dict(ENDPOINTS["rate"]["host_interval_s"])
+RETRIES = int(ENDPOINTS["rate"]["retries"])
+BACKOFF_S = float(ENDPOINTS["rate"]["backoff_s"])
+REQUEST_TIMEOUT_S = float(ENDPOINTS["rate"]["request_timeout_s"])
+RETRY_STATUS = tuple(int(x) for x in ENDPOINTS["rate"]["retry_status"])
+MIN_HITS = int(ENDPOINTS["thresholds"]["min_hits"])
+MIN_ANSWERED = int(ENDPOINTS["thresholds"]["min_answered"])
+SIM_THRESHOLD = float(ENDPOINTS["thresholds"]["similarity"])
+
+
+def _load_ref_enums() -> tuple:
+    """从 contracts/refs.schema.json 读枚举；失败时用内置默认值。"""
+    path = Path(__file__).resolve().parent.parent / "contracts" / "refs.schema.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        props = data["definitions"]["ref"]["properties"]
+        return (tuple(props["verified_state"]["enum"]),
+                tuple(props["access"]["enum"]))
+    except Exception:
+        return STATES, ACCESS_STATES
+
+
+VERIFIED_STATES, ACCESS_STATES = _load_ref_enums()
 ATOM = "{http://www.w3.org/2005/Atom}"
 ARXIV_NS = "{http://arxiv.org/schemas/atom}"
 
@@ -86,7 +161,7 @@ def _fetch_raw(url: str, retries: int = RETRIES):
         _throttle(host)
         req = urllib.request.Request(url, headers=HEADERS)
         try:
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT_S) as resp:
                 return resp.status, resp.read(), resp.headers.get("Content-Type", "")
         except urllib.error.HTTPError as exc:
             body = exc.read()
@@ -438,6 +513,14 @@ def load_refs(path: Path) -> tuple[list[dict], str | None]:
     for item in items:
         if not isinstance(item, dict):
             return [], "refs 条目必须是对象"
+        access = item.get("access")
+        if access is not None and access not in ACCESS_STATES:
+            return [], (f"refs 条目 access 非法：{access!r}"
+                        f"（允许 {list(ACCESS_STATES)}）")
+        state = item.get("verified_state")
+        if state is not None and state not in VERIFIED_STATES:
+            return [], (f"refs 条目 verified_state 非法：{state!r}"
+                        f"（允许 {list(VERIFIED_STATES)}）")
         if not (item.get("doi") or item.get("arxiv_id") or item.get("title")):
             return [], "refs 条目至少需要 doi / arxiv_id / title 之一"
         refs.append(item)
@@ -550,9 +633,10 @@ def run_selftest() -> int:
     for r in results:
         print(f"      {r['state']:12s} {r['reason']}")
 
-    quota, err = _quota_from_mode("data-first")
+    quota, err = _quota_from_mode(DEFAULT_SCOPING_MODE)
     quota_ok = err is None and quota == 30
-    print(f"  [{'ok' if quota_ok else 'BAD'}] scoping_quota={quota} ({err or 'data-first'})")
+    print(f"  [{'ok' if quota_ok else 'BAD'}] scoping_quota={quota} "
+          f"({err or DEFAULT_SCOPING_MODE})")
     ok = ok and quota_ok
 
     # 真闸门：31 条走 CLI 的 scoping 分支，必须在**发请求前**硬拦。
@@ -577,6 +661,27 @@ def run_selftest() -> int:
         ok = ok and split_ok
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+    # refs 契约：access / verified_state 枚举（contracts/refs.schema.json）
+    tmpdir2 = tempfile.mkdtemp(prefix="ptk-refs-shape-")
+    try:
+        good = Path(tmpdir2) / "good.json"
+        good.write_text(json.dumps([{"title": "X", "access": "abstract-only"}]),
+                        encoding="utf-8")
+        refs_good, err_good = load_refs(good)
+        good_ok = err_good is None and len(refs_good) == 1
+        print(f"  [{'ok' if good_ok else 'BAD'}] refs access=abstract-only 通过")
+        ok = ok and good_ok
+        bad = Path(tmpdir2) / "bad.json"
+        bad.write_text(json.dumps([{"title": "X", "access": "bogus"}]),
+                       encoding="utf-8")
+        _, err_bad = load_refs(bad)
+        bad_ok = err_bad is not None
+        print(f"  [{'ok' if bad_ok else 'BAD'}] refs access 非法 → 报错")
+        ok = ok and bad_ok
+    finally:
+        shutil.rmtree(tmpdir2, ignore_errors=True)
+
     print("SELFTEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -590,7 +695,7 @@ def main(argv=None) -> int:
                         help="等价于 --mode strict")
     parser.add_argument("--round", choices=("none", "scoping", "targeting"),
                         default="none")
-    parser.add_argument("--scoping-mode", default="data-first",
+    parser.add_argument("--scoping-mode", default=DEFAULT_SCOPING_MODE,
                         help="--round scoping 读取配额的 mode id")
     parser.add_argument("--min-hits", type=int, default=MIN_HITS)
     parser.add_argument("--min-answered", type=int, default=MIN_ANSWERED)

@@ -113,7 +113,10 @@ converged ⟺ 存在轮次 N ≥ 2，使 round N 与 N-1 的新增 CRITICAL/MAJO
 - 「新增」= 该意见行的 `round` 列等于该轮（跨轮复现的老问题记 `43-round-summary.md`，不重复计新增）；
 - `--require-converged` 时未收敛 → FAIL（投稿前的硬门）；
 - 只有 MINOR 的轮次不得触发收敛中断——每轮都刷 MINOR 属评审表演，`--report` 会给出
-  `minor_ratio`，>0.8 时提示「疑似刷 MINOR」。
+  `minor_ratio`，>0.8 且意见≥5 时提示「疑似刷 MINOR」。
+
+**阈值常量**（`tools/review-pair.py`）：`MINOR_RATIO_WARN=0.8`、`MINOR_COMMENTS=5`、
+`DEFAULT_MIN_REVIEWERS=2`、`DEFAULT_REQUIRE_LAYERS=0`。
 
 ---
 

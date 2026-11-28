@@ -1,6 +1,6 @@
 # 31 · 文献索引 endpoint 参考（验真门控面）
 
-> 阅读顺序 #31 · 实现真源：`tools/refs-gate.py`。
+> 阅读顺序 #31 · 参数真源：`contracts/literature-endpoints.yaml`；实现：`tools/refs-gate.py`。
 > 本文件只写本仓已实现/已实测的行为，不写通用教科书常识。
 
 ## 0. 公共约定

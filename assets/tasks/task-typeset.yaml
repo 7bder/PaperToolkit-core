@@ -7,7 +7,7 @@ stage: P6b
 order: 110
 title: 排版（LaTeX 派生 + 回读校验）
 target: 50-typeset/latex/main.tex
-depends_on: [task-assembly-audit]
+depends_on: [task-review-loop]
 assertions:
   - {type: "globs", id: "A1", patterns: ["50-typeset/**/*"], min: 1}
   - {type: "files", id: "A2", paths: ["50-typeset/latex/main.tex"]}

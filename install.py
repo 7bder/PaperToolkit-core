@@ -39,14 +39,12 @@ GENERATED_DIRS = {"build"}
 # 迁移期覆盖护栏（D-20）：复制来源已改为 MANIFEST.in，这里只用于"白名单是否漏声明"的断言。
 # 顺带暴露一处真实漂移：原 `RELEASE_FILES` 不含 install.py，而 MANIFEST.in 有
 # `include install.py` —— 白名单说发布、安装器不 vend，副本里就没有安装器。
-_EXPECT_FILES = ("SKILL.md", "README.md", "VERSION", "MANIFEST.in", "CHANGELOG.md",
-                 "LICENSE", "install.py")
-_EXPECT_DIRS = ("contracts", "profiles", "modes", "references", "static", "assets",
-                "adapters", "tools", "scripts")
 SKELETON = [
-    "00-admin", "10-data", "20-lit", "analysis", "figures", "30-manuscript",
-    "40-review", "50-typeset", "60-submission", "raw"
+    "00-admin", "10-data", "20-lit", "analysis", "analysis/env", "figures",
+    "30-manuscript", "40-review", "50-typeset", "60-submission", "raw",
+    "scratch", "archive",
 ]
+GITIGNORE_ENTRIES = ("scratch/", "build/", "__pycache__/")
 
 FEEDBACK_TEMPLATE = """# 技能回流收件箱（SKILL FEEDBACK）
 
@@ -67,6 +65,7 @@ AGENTS_TEMPLATE = """# 论文仓 AGENTS.md
 - **绝不手改** `skills/papertoolkit/`（技能副本是派生物，重装会覆盖）。
 
 ## 技能位置与常用命令
+> 当前唯一 mode：`data-first`；新增 mode 后同步本文件命令。
 - 技能副本：`skills/papertoolkit/`
 - 生成工单轨：`python skills/papertoolkit/adapters/gen-worklist-track.py --mode data-first --project .`
 - 新建 step：`python skills/papertoolkit/adapters/new-step.py --id 01-clean --round feasibility --project . ...`
@@ -170,6 +169,21 @@ def _version() -> str:
     return p.read_text(encoding="utf-8").strip() if p.is_file() else "unknown"
 
 
+def _ensure_gitignore(project: Path) -> None:
+    """追加 scratch/ build/ __pycache__/，不覆盖已有内容。"""
+    path = project / ".gitignore"
+    existing = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    have = {line.strip() for line in existing}
+    missing = [e for e in GITIGNORE_ENTRIES if e not in have]
+    if not missing:
+        return
+    with path.open("a", encoding="utf-8") as fh:
+        if existing and existing[-1].strip():
+            fh.write("\n")
+        fh.write("\n".join(missing) + "\n")
+    print(f"[ok] .gitignore 追加：{', '.join(missing)}")
+
+
 def vendor(project: Path) -> int:
     project.mkdir(parents=True, exist_ok=True)
     pkg = project / PKG_REL
@@ -221,11 +235,15 @@ def vendor(project: Path) -> int:
           f"`install.py --project . --check` 可核对是否过期）")
 
     (project / "tools").mkdir(exist_ok=True)
-    shutil.copy2(ROOT / "tools" / "verify.py", project / "tools" / "verify.py")
-    print("[ok] 判据件 → tools/verify.py")
+    for rel, src in (("verify.py", ROOT / "tools" / "verify.py"),
+                     ("_layout.py", ROOT / "tools" / "_layout.py"),
+                     ("layout.yaml", ROOT / "contracts" / "layout.yaml")):
+        shutil.copy2(src, project / "tools" / rel)
+    print("[ok] 判据件 → tools/verify.py + _layout.py + layout.yaml")
 
     for d in SKELETON:
-        (project / d).mkdir(exist_ok=True)
+        (project / d).mkdir(parents=True, exist_ok=True)
+    _ensure_gitignore(project)
 
     fb = project / "00-admin" / "99-skill-feedback.md"
     if not fb.exists():
@@ -298,13 +316,16 @@ def check(project: Path) -> int:
             shown = "、".join(items[:5]) + (f" 等 {len(items)} 个" if len(items) > 5 else "")
             print(f"[drift] {label}：{shown}")
 
-    vt, src_vt = project / "tools" / "verify.py", ROOT / "tools" / "verify.py"
-    if not vt.is_file():
-        print("[drift] tools/verify.py 不存在（判据件缺失）")
-        drift = True
-    elif _sha256(vt) != _sha256(src_vt):
-        print("[drift] tools/verify.py 与技能仓不一致")
-        drift = True
+    for name, src in (("verify.py", ROOT / "tools" / "verify.py"),
+                      ("_layout.py", ROOT / "tools" / "_layout.py"),
+                      ("layout.yaml", ROOT / "contracts" / "layout.yaml")):
+        dst = project / "tools" / name
+        if not dst.is_file():
+            print(f"[drift] tools/{name} 不存在（判据件缺失）")
+            drift = True
+        elif _sha256(dst) != _sha256(src):
+            print(f"[drift] tools/{name} 与技能仓不一致")
+            drift = True
 
     if drift:
         print("RESULT: DRIFT（重装：python install.py --project .）")
@@ -317,17 +338,18 @@ def selftest() -> int:
     ok = True
     # D-20：MANIFEST.in 必须覆盖所有关键发布项 —— 白名单漏声明 = 静默不 vend
     files = release_files()
-    ok = ok and _assert("MANIFEST 覆盖关键文件",
-                        [f for f in _EXPECT_FILES if f not in files], [])
-    ok = ok and _assert("MANIFEST 覆盖关键目录",
-                        [d for d in _EXPECT_DIRS
+    single, dirs = manifest_specs()
+    ok = ok and _assert("MANIFEST include 文件均存在",
+                        [rel for rel in single if not (ROOT / rel).is_file()], [])
+    ok = ok and _assert("MANIFEST recursive-include 目录均有文件",
+                        [d for d in dirs
                          if not any(k.startswith(d + "/") for k in files)], [])
     vt = ROOT / "tools" / "verify.py"
     ok = ok and subprocess.run(
         [sys.executable, "-X", "utf8",
          str(vt), "--selftest"]).returncode == 0
     for guard in ("10-doc-refs.py", "25-layering.py", "30-verify-selftest.py",
-                  "40-profiles.py", "50-parity.py"):
+                  "40-profiles.py", "50-parity.py", "60-docs-parity.py"):
         gd = ROOT / "scripts" / "guards" / guard
         ok = ok and subprocess.run([sys.executable, "-X", "utf8",
                                     str(gd)]).returncode == 0

@@ -26,7 +26,7 @@
 对齐 `contracts/verify-manifest.schema.json`。顶层 `{"schema":2,"tasks":[…]}`；每个 task = `{task, description?, assertions}`。
 - **空 `assertions` = 形态错（rc=2）**，禁止静默 PASS；
 - `schema` 必须为 `2`，`verify.py` 拒绝旧版本；
-- 断言类型：`files` / `json_files` / `globs` / `absent_paths` / `run` / `recompute` / `trace`。
+- 断言类型（8 类）：`files` / `json_files` / `globs` / `absent_paths` / `run` / `recompute` / `trace` / `count_distinct`。
 
 ## worklist.template.md
 

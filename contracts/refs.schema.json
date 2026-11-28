@@ -1,0 +1,42 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paper-toolkit.local/contracts/refs.schema.json",
+  "title": "20-lit/22-refs.json",
+  "description": "文献真源条目契约。文件可为数组，或 {\"refs\": [...]}。id/citekey/key/doi 至少一项用于引用；verified_state 与 access 是两个正交维度。",
+  "oneOf": [
+    { "type": "array", "items": { "$ref": "#/definitions/ref" } },
+    {
+      "type": "object",
+      "required": ["refs"],
+      "properties": { "refs": { "type": "array", "items": { "$ref": "#/definitions/ref" } } },
+      "additionalProperties": true
+    }
+  ],
+  "definitions": {
+    "ref": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "citekey": { "type": "string" },
+        "key": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
+        "year": { "type": ["integer", "string"] },
+        "venue": { "type": "string" },
+        "doi": { "type": "string" },
+        "arxiv_id": { "type": "string" },
+        "verified_state": {
+          "enum": ["verified", "id_mismatch", "suspected", "unresolvable"]
+        },
+        "access": {
+          "enum": ["fulltext", "abstract-only", "none"],
+          "description": "fulltext=有全文；abstract-only=只有题录+摘要（B 级证据）；none=只有题录"
+        },
+        "fulltext_path": { "type": "string" },
+        "abstract": { "type": "string" },
+        "checked_at": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  }
+}

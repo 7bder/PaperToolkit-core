@@ -311,3 +311,52 @@ MVP 目标：以**工单轨（无 orchd 引擎）**跑通一篇 data-first 论�
   `adapters/{gen-worklist-track,typeset-latex}.py`、`install.py`、`scripts/guards/{30,50}.py`、
   `contracts/{review-loop,traceability,waivers}`、`modes/data-first.yaml`、`SKILL.md`、`README.md`、`ROADMAP.md`。
 - **验收**：15 项（5 守卫 + 10 工具 selftest）全 rc=0；发布版需按新白名单重建。
+
+### D-21 人读手册与 Model A（notebook 为源）（2026-11-28）
+
+- **决策**：
+  1. 新增 `docs/` 人读手册（10 页：索引/定位/流程/数据链/落盘/起点/闸门/命令/排障/术语），`MANIFEST.in` 发布 `docs`；`README.md` 精简为落地页。
+  2. `adapters/new-step.py` 改为 **Model A**：`notebook.ipynb` 是唯一分析逻辑（人可读可改），`step.py` 只做「检查输入 → 无头执行 notebook → 校验 `summary.json`」，不含分析逻辑。
+  3. **两态规则**：探索态可改任一 cell 后 Run All Below（允许，但结果不填 `outcome`、不当最终）；判据态必须 Restart & Run All 或 `python step.py`，`summary.json` 以干净全量运行为准。
+  4. `references/00` 补全 8 个已实现产物（`plan-<round>.md`、`21-candidates.json`、`25-citation-audit.md`、`30-draft-order.json`、`reporting-<std>.md`、`build/taskgraph.json`、`06-storyline-options.md`、`05-todos.md`），并区分 `scratch/`（agent 临时，用完删）与 `archive/`（留档，保留）。
+- **理由**：用户明确要求「从 raw 到图表的逻辑链，每一步都有可读可改的代码，最好 notebook」，且要保留任一环节手动修改的能力；同时 agent 临时文件集中存放、用完删除。Model A 把 notebook 变成唯一源，避免「notebook 与 output 分离」的内存态接力；两态规则把「局部探索」与「可复算判据」分开，`recompute` 仍能验证干净全量运行。
+- **取舍**：`step.py` 不再是逻辑载体，而是执行器；执行优先 `nbclient`，缺失时退回纯 Python（不支持 IPython magic）。已有 Model B step（`step.py` 含逻辑）仍可运行；新生成走 Model A。`tools/verify.py` 不改（`recompute` 仍跑 `step.run`）。lineage 机检（输入必须来自 raw 或前序 `out/`）本次只文档化，后续加断言/守卫。
+- **影响面**：`adapters/new-step.py`、`references/40-analysis-pipeline.md`、`references/00-project-layout.md`、`MANIFEST.in`、`install.py`、`README.md`、`SKILL.md`、新增 `docs/*.md`。
+- **验收**：`new-step --selftest`、`verify --selftest`、5 个守卫全 rc=0。
+
+### D-22 A 批：一致性与硬编码 P0 修复（2026-11-28）
+
+- **决策**：执行 `papertoolkit-consistency-hardcoding-remediation` 计划的 A 批：
+  1. `intake-scan.py`：重跑按 `(资产路径, 类型)` 合并保留三态/处置；`doc_globs` 输出 `text`；哈希改 `sha256:<hex>`；表头 `哈希或指纹`；排除 `skills/`、`scratch/`、`archive/`、`build/`、`tools/`；新增 `--selftest`。
+  2. `new-step.py`：external 输入 → `recomputable:false`；`--claim` 校验 `^C-[0-9]+$`；默认 `run` 用 `sys.executable`；新增 `--kernel-name`/`--timeout`；生成代码向上找 `analysis/manifest.json` 定位项目根；无头执行前设 `MPLBACKEND=Agg`。
+  3. `contracts/stage-map.yaml` 的 P6a 产物改为 `40-review/40-comments.md`（与任务模板一致）。
+  4. `10-doc-refs.py` 补 `contracts/waivers.schema.md`，并加“契约自动发现 + 最低 8 件”检查。
+  5. `task-typeset` 依赖 `task-review-loop`；`task-traceability` 依赖 `task-claim-demand, task-section-draft`。
+- **理由**：两轮审计发现已实现路径存在契约/代码不一致与硬编码；A 批先修 P0，避免 adoption 决策丢失、external 被当可复算、顺序判据被绕过。
+- **破坏性变更**：`06-adoption.md` 重跑后哈希列由 `bytes=<n>` 变 `sha256:<hex>`；`task-typeset`/`task-traceability` 在未满足前置时会由可跑变 BLOCKED；新生成 step 的默认 `run` 使用当前解释器绝对路径。旧 Model B step 不受影响。
+- **影响面**：`adapters/{intake-scan,new-step}.py`、`contracts/{stage-map.yaml,analysis-manifest.schema.json}`、`scripts/guards/10-doc-refs.py`、`assets/tasks/{task-typeset,task-traceability}.yaml`、`docs/{10-workflow,15-storage-rules}.md`。
+- **验收**：`intake-scan --selftest`、`new-step --selftest`、`gen-worklist --selftest`、`install --selftest` 全 PASS；真实任务库生成 12 任务 / 23 断言。
+- **未做（B/C 批）**：layout.yaml + _layout.py 收口、50-parity 扩展、task/refs schema、端点契约、文档计数守卫、references/00 补齐。
+
+### D-23 B/C 批：单一真源、parity 与文档守卫（2026-11-28）
+
+- **决策**：
+  1. 新增 `contracts/layout.yaml` + `tools/_layout.py`，收口论文项目布局；`verify` / `trace-build` / `review-pair` / `new-step` / `gen-worklist` / `intake-scan` 改为读取；`install` 把 `_layout.py` + `layout.yaml` 复制到论文项目 `tools/` 并纳入 `--check`。
+  2. `50-parity` 扩 N-7…N-11：契约 assertion enum、schema 版本、waiver 5 列/CRITICAL、ROUNDS/OUTCOMES/PAPER_TYPES/FOR_EACH_AXES、任务模板键。
+  3. 新增 `contracts/task-template.schema.json`、`contracts/refs.schema.json`、`contracts/literature-endpoints.yaml`；`refs-gate` 读端点/限流契约，校验 `access` / `verified_state`，User-Agent 版本读 `VERSION`。
+  4. 新增 `scripts/guards/60-docs-parity.py`：契约/档位/守卫/断言/页数/版本 ↔ 磁盘，SKILL 能力表路径存在性。
+  5. `install` 骨架补 `scratch/`、`archive/`、`analysis/env/` 与 `.gitignore`（`scratch/` / `build/` / `__pycache__/`）；期望清单改由 `MANIFEST.in` 派生。
+  6. `review-pair` 阈值、`gen-worklist` 默认 profile、`refs-gate` 默认 scoping mode 提为常量；`refs-gate` UA 版本随 `VERSION`。
+  7. `references/00` 补 `38-final.md` / `13-worklist-data-gaps.md` / `23-worklist-fulltext.md`，统一 `05-worklist-author-facts.md`；测试 fixture 去机器路径/写死 profile。
+- **理由**：两轮审计的 P1/P2 项；把「同一概念多份实现」收口到契约/单一模块，并让守卫在漂移时判红。
+- **契约数**：8 → 12（新增 layout / task-template / refs / literature-endpoints）；守卫 5 → 6；发布面 87 → 91 文件。
+- **兼容性**：布局/端点默认值兜底，旧项目无需改；`install` 只新增 `scratch/` / `archive/` / `.gitignore` 行，不覆盖已有 `.gitignore`。
+- **影响面**：`contracts/*`、`tools/{verify,trace-build,review-pair,refs-gate}.py`、`adapters/{new-step,gen-worklist-track,intake-scan}.py`、`install.py`、`scripts/guards/{10,40,50,60}.py`、`references/{00,31}`、`docs/*`、`README/SKILL`。
+- **验收**：`install --selftest`、`verify/trace-build/refs-gate/review-pair/new-step/gen-worklist/intake-scan --selftest`、`10/25/30/40/50/60` 守卫全 PASS；发布面 91 文件。
+
+## v1.1.1（2026-11-29）
+
+> 发布版重建：`docs/` 人读手册 + Model A + A 批 P0 + B/C 批单一真源。决策见 D-21…D-23。
+
+- 版本点：`1.1.1`；发布面 91 文件；契约 12 / 守卫 6。
+- 与 v1.1.0 的差异：新增 `docs/`、`contracts/layout.yaml`、`task-template` / `refs` / `literature-endpoints` 契约、`tools/_layout.py`、`60-docs-parity.py`；`install` 同步 `scratch/`、`archive/`、`analysis/env/` 与 `.gitignore`。

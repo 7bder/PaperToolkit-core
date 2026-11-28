@@ -7,7 +7,7 @@ stage: P5
 order: 80
 title: 三向追溯矩阵（trace-build + 孤儿归零）
 target: 20-lit/24-trace-matrix.md
-depends_on: [task-claim-demand]
+depends_on: [task-claim-demand, task-section-draft]
 assertions:
   - {type: files, id: A1, paths: ["20-lit/24-trace-matrix.md"]}
   - type: trace

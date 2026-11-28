@@ -25,17 +25,23 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 REQUIRED = [
     "SKILL.md", "README.md", "VERSION", "MANIFEST.in", "CHANGELOG.md",
-    "install.py"
+    "LICENSE", "install.py"
 ]
-REQUIRED_CONTRACTS = [
+CORE_CONTRACTS = (
     "contracts/analysis-manifest.schema.json",
     "contracts/verify-manifest.schema.json",
     "contracts/worklist.schema.md",
     "contracts/adoption.schema.md",
     "contracts/traceability.schema.md",
     "contracts/review-loop.schema.md",
+    "contracts/waivers.schema.md",
     "contracts/stage-map.yaml",
-]
+    "contracts/layout.yaml",
+    "contracts/task-template.schema.json",
+    "contracts/refs.schema.json",
+    "contracts/literature-endpoints.yaml",
+)
+MIN_CONTRACTS = len(CORE_CONTRACTS)
 STATIC_DIR = ROOT / "static"
 STATIC_MANIFEST = STATIC_DIR / "manifest.yaml"
 DERIVED_HEADER = "do not edit"
@@ -47,9 +53,15 @@ def check_required(problems: list) -> None:
     for name in REQUIRED:
         if not (ROOT / name).is_file():
             problems.append(f"缺少顶层文件: {name}")
-    for name in REQUIRED_CONTRACTS:
+    for name in CORE_CONTRACTS:
         if not (ROOT / name).is_file():
             problems.append(f"缺少 L0 契约: {name}")
+    discovered = sorted(p.relative_to(ROOT).as_posix()
+                        for p in (ROOT / "contracts").glob("*.schema.*"))
+    discovered += sorted(p.relative_to(ROOT).as_posix()
+                         for p in (ROOT / "contracts").glob("*.yaml"))
+    if len(discovered) < MIN_CONTRACTS:
+        problems.append(f"L0 契约不足 {MIN_CONTRACTS} 件：实为 {len(discovered)}")
 
 
 def check_static(problems: list) -> None:

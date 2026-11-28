@@ -25,10 +25,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-COMMENTS_REL = "40-review/40-comments.md"
-RESPONSES_REL = "40-review/41-response-to-review.md"
-ROUND_PLAN_GLOB = "42-round-plan-r*-*.md"
-ROUND_SUMMARY_REL = "40-review/43-round-summary.md"
+from _layout import PATHS
+
+COMMENTS_REL = PATHS["review_comments"]
+RESPONSES_REL = PATHS["review_response"]
+REVIEW_DIR = COMMENTS_REL.rsplit("/", 1)[0]
+ROUND_PLAN_GLOB = Path(PATHS["review_round_plan"]).name.replace("<N>", "*").replace("<date>", "*")
+ROUND_SUMMARY_REL = PATHS["review_summary"]
 
 COLUMNS_C = ["id", "round", "reviewer", "layer", "level", "locate", "comment",
              "verdict", "reason", "state"]
@@ -42,6 +45,10 @@ ROUND_RE = re.compile(r"^R([1-9][0-9]*)$")
 ID_RE = re.compile(r"^R-[0-9]+$")
 
 RC_PASS, RC_FAIL, RC_ERROR = 0, 1, 2
+MINOR_RATIO_WARN = 0.8
+MINOR_COMMENTS = 5
+DEFAULT_MIN_REVIEWERS = 2
+DEFAULT_REQUIRE_LAYERS = 0
 
 
 class FormError(Exception):
@@ -108,7 +115,7 @@ def read_table(path: Path, columns: list) -> list:
 def plan_rounds(project: Path) -> set:
     """轮次也从 42-round-plan-r<N>-*.md 读：轮次必须先有计划，才谈得上收敛。"""
     rounds = set()
-    for p in sorted((project / "40-review").glob(ROUND_PLAN_GLOB)):
+    for p in sorted((project / REVIEW_DIR).glob(ROUND_PLAN_GLOB)):
         m = re.search(r"-r([1-9][0-9]*)-", p.name)
         if m:
             rounds.add(int(m.group(1)))
@@ -468,7 +475,7 @@ def selftest() -> int:
         w(RESPONSES_REL, responses(base_resp))
         check_eq("--require-converged 已收敛 → rc=0",
                  main(["--project", str(proj), "--require-converged"]), RC_PASS)
-        for f in (proj / "40-review").glob(ROUND_PLAN_GLOB):
+        for f in (proj / REVIEW_DIR).glob(ROUND_PLAN_GLOB):
             f.unlink()
         check_eq("--require-converged 未收敛 → rc=1",
                  main(["--project", str(proj), "--require-converged"]), RC_FAIL)
@@ -512,7 +519,7 @@ def run(project: Path, allow_pending: bool, require_converged: bool,
     print(f"  覆盖层：{', '.join(stats['layers'])}")
     print(f"  新增 CRIT/MAJOR：{conv['new_crit_major_by_round'] or '（无）'}"
           f" → 收敛：{'是（' + str(conv['converged_at']) + '）' if conv['converged'] else '否'}")
-    if stats["minor_ratio"] > 0.8 and stats["comments"] >= 5:
+    if stats["minor_ratio"] > MINOR_RATIO_WARN and stats["comments"] >= MINOR_COMMENTS:
         print("  [warn] MINOR 占比 >80%：疑似「刷 MINOR 凑轮次」，收敛判据不被触发")
 
     for code, msg in findings:
@@ -543,7 +550,7 @@ def run(project: Path, allow_pending: bool, require_converged: bool,
 
 def _stale_hint(project: Path) -> str:
     """版本对账：追溯矩阵里的 stale 行意味着结论被重算过，评审结论需复验。"""
-    p = project / "20-lit" / "24-trace-matrix.md"
+    p = project / PATHS["trace_matrix"]
     if not p.is_file():
         return ""
     n = sum(1 for line in p.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -558,9 +565,9 @@ def main(argv=None) -> int:
                     help="评审进行中：允许 verdict=pending（只告警）")
     ap.add_argument("--require-converged", action="store_true",
                     help="投稿前硬门：必须已收敛（连续两轮无新增 CRITICAL/MAJOR）")
-    ap.add_argument("--min-reviewers", type=int, default=2,
+    ap.add_argument("--min-reviewers", type=int, default=DEFAULT_MIN_REVIEWERS,
                     help="同轮最少异构评审人数（默认 2）")
-    ap.add_argument("--require-layers", type=int, default=0,
+    ap.add_argument("--require-layers", type=int, default=DEFAULT_REQUIRE_LAYERS,
                     help="要求覆盖的检查层数（0=不要求；投稿前自审常用 6）")
     ap.add_argument("--report", default=None, help="统计 JSON 落盘路径")
     ap.add_argument("--selftest", action="store_true")

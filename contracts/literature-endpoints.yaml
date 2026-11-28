@@ -1,0 +1,27 @@
+# 文献索引端点、限流与验真阈值（L0 契约）
+# 机器真源：tools/refs-gate.py 读取本文件；references/31 是人读说明。
+schema: 1
+
+indices:
+  openalex: https://api.openalex.org
+  crossref: https://api.crossref.org
+  semantic_scholar: https://api.semanticscholar.org
+  arxiv: https://export.arxiv.org
+
+headers:
+  user_agent: "paper-toolkit-refs-gate/{version} (+https://github.com/7bder/PaperToolkit)"
+  accept: "application/json, application/atom+xml, text/xml, */*"
+
+rate:
+  min_interval_s: 1.0
+  host_interval_s:
+    export.arxiv.org: 3.5
+  retries: 2
+  backoff_s: 2.0
+  request_timeout_s: 20
+  retry_status: [408, 425, 429, 406, 500, 502, 503, 504]
+
+thresholds:
+  min_hits: 2
+  min_answered: 2
+  similarity: 0.70

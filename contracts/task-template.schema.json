@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://paper-toolkit.local/contracts/task-template.schema.json",
+  "title": "assets/tasks/<task-id>.yaml",
+  "description": "任务模板契约（一个任务一个文件；id 即主键 = 文件名）。生成器专用键 from_manifest/tolerance/per_dir/distinct_ratio 允许出现在断言里，生成期展开或剥离。",
+  "type": "object",
+  "required": ["id", "stage", "title", "assertions"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^task-[a-z0-9-]+$",
+      "description": "任务 id，必须等于文件名（不含 .yaml）"
+    },
+    "stage": {
+      "type": "string",
+      "minLength": 1,
+      "description": "阶段号（P1/P0.5/P0/P2/...），须在 mode 的 prelude_stages 或 main_stages 中"
+    },
+    "order": {
+      "type": "integer",
+      "description": "同阶段内排序；缺省 999"
+    },
+    "title": { "type": "string", "minLength": 1 },
+    "target": {
+      "type": "string",
+      "description": "工单「目标路径」与状态推导依据；缺省取首个断言路径"
+    },
+    "floor": {
+      "type": "boolean",
+      "description": "true = 追加 profile.assertion_floor"
+    },
+    "depends_on": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^task-[a-z0-9-]+$" },
+      "description": "前置任务 id；必须存在于任务库，且不得自依赖"
+    },
+    "for_each": {
+      "type": "string",
+      "enum": ["reporting"],
+      "description": "按 profile 轴展开（本版只接 reporting）"
+    },
+    "assertions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "非空；空断言 = 形态错",
+      "items": { "$ref": "#/definitions/assertion" }
+    },
+    "ac": { "type": "string", "description": "验收标准（人话），进工单明细" }
+  },
+  "definitions": {
+    "assertion": {
+      "type": "object",
+      "required": ["type", "id"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "enum": ["files", "json_files", "globs", "absent_paths", "run",
+                   "recompute", "trace", "count_distinct"]
+        },
+        "id": { "type": "string", "minLength": 1 },
+        "paths": { "type": "array", "items": { "type": "string" } },
+        "patterns": { "type": "array", "items": { "type": "string" } },
+        "min": { "type": "integer", "minimum": 0 },
+        "per_dir": { "type": "boolean" },
+        "keys": { "type": "array", "items": { "type": "string" } },
+        "cmd": { "type": "array", "items": { "type": "string" } },
+        "expect_rc": { "type": "integer" },
+        "from_manifest": {
+          "type": "boolean",
+          "description": "生成器专用：按 analysis/manifest.json 逐 step 展开 recompute"
+        },
+        "tolerance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "生成器专用：from_manifest 展开时的 tolerance"
+        },
+        "recompute": { "type": "object" },
+        "trace": { "type": "object" },
+        "count_distinct": { "type": "object" }
+      }
+    }
+  }
+}

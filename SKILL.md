@@ -2,7 +2,7 @@
 name: paper-toolkit
 description: >-
   用于把任意起点的研究资产（数据、手稿、文献）按 P1→P6 阶段推进到可投稿稿件的论文编排技能。
-  三件事构成它的全部价值：契约化（7 个 schema/md 契约锁定字段名与载体形态）、判据化（verify.py 8 类断言、
+  三件事构成它的全部价值：契约化（12 个 schema/md 契约锁定字段名与载体形态）、判据化（verify.py 8 类断言、
   文献验真四态、追溯矩阵孤儿机检、评审环意见↔裁定↔返修配对）、人工闸门显式化（G1 入口分流、
   G19 任务注册、G22 评审裁定一律归人，agent 不代填）。执行面为工单轨（无引擎即可跑）或 orchd 引擎轨，
   两轨共用同一批判据；领域差异由 profile 声明（10 档，extends 只写差异）而非改代码。
@@ -63,18 +63,19 @@ mode 由 agent 按分流问卷**建议**、由用户**拍板**（`00-admin/06-in
 | 一致性 | `tools/consistency-check.py`（引用↔文献表 / 图表编号↔提及 / 术语；`--citation-style`） |
 | 排版（LaTeX） | `adapters/typeset-latex.py`（md→tex / 派生物标头 / `--check` / `--verify` 回读） |
 | 工单轨生成 | `adapters/gen-worklist-track.py`（任务库 `assets/tasks/*.yaml`，profile 生效，`depends_on` 前置，recompute/trace 断言，manifest 指纹） |
-| 分析 step | `adapters/new-step.py`（四件套骨架 + manifest 登记 + 指纹；`--set-outcome`/`--rehash` 回填，稳健性硬门） |
+| 分析 step | `adapters/new-step.py`（Model A：notebook 为源、`step.py` 无头执行器；四件套 + manifest 登记 + 指纹；`--set-outcome`/`--rehash` 回填，稳健性硬门） |
 | 三向追溯 | `tools/trace-build.py`（claims↔step↔图表；孤儿/`stale` 判定） |
 | 评审环 | `tools/review-pair.py`（意见↔裁定↔返修配对；收敛判据；`--require-converged`） |
 | 资产清点 | `adapters/intake-scan.py` |
-| 契约 | `contracts/`（8 件）：`analysis-manifest.schema.json`、`verify-manifest.schema.json`、`worklist.schema.md`、`adoption.schema.md`、`traceability.schema.md`、`review-loop.schema.md`、`waivers.schema.md`、`stage-map.yaml` |
+| 契约 | `contracts/`（12 件）：`analysis-manifest.schema.json`、`verify-manifest.schema.json`、`worklist.schema.md`、`adoption.schema.md`、`traceability.schema.md`、`review-loop.schema.md`、`waivers.schema.md`、`stage-map.yaml`、`layout.yaml`、`task-template.schema.json`、`refs.schema.json`、`literature-endpoints.yaml` |
 | 入口模式 | `modes/data-first.yaml` |
 | 领域基类 | `profiles/00-base-empirical.yaml` |
 | 任务库 | `assets/tasks/*.yaml`（一个任务一个文件；加任务不改生成器） |
 | 领域档 | `profiles/*.yaml`（10 档，`extends` 只写差异；`axes.reporting` → 按规范展开任务） |
 | 碎片库 | `static/`（GB/T 7714 + STROBE/CONSORT/PRISMA/COREQ/SRQR，`manifest.yaml` 双向校验） |
 | 运行手册 | `references/{00,20,30,31,40,50,60,70}-*.md` |
-| 守卫 | `10-doc-refs.py`（文档↔磁盘·发布面后缀）、`25-layering.py`（分层边界）、`30-verify-selftest.py`（判据自测）、`40-profiles.py`（10 档可解析/有差异/换档必变）、`50-parity.py`（**口径一致性**：围栏/claim 正则/citekey/多表解析/发布面/断言白名单六对必须相等） |
+| 人读手册 | `docs/README.md`（流程/数据链/落盘/起点/闸门/命令/排障/术语） |
+| 守卫 | `10-doc-refs.py`（文档↔磁盘·发布面后缀）、`25-layering.py`（分层边界）、`30-verify-selftest.py`（判据自测）、`40-profiles.py`（10 档可解析/有差异/换档必变）、`50-parity.py`（**口径一致性**：围栏/claim 正则/citekey/多表解析/发布面/断言白名单六对必须相等）、`60-docs-parity.py`（文档计数/版本/能力表路径） |
 | 模板 | `assets/*.template.*` |
 
 ## 硬约束（继承的语义不变量）

@@ -37,7 +37,7 @@ stages:
   P6a:
     name: "评审环"
     kind: main
-    output: "40-review/50-review-report.md"
+    output: "40-review/40-comments.md"
   P6b:
     name: "排版"
     kind: main

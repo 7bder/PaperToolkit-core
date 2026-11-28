@@ -27,9 +27,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _layout import PATHS
+
 SCHEMA_VERSION = 2
-MANIFEST_REL = Path("tools") / "verify-manifest.json"
-WAIVER_REL = Path("00-admin") / "08-waivers.md"
+MANIFEST_REL = Path(PATHS["verify_manifest"])
+WAIVER_REL = Path(PATHS["waivers"])
 # waiver 台账的合法形态：编号 | 断言 | 签发人 | 日期 | 理由（契约 contracts/waivers.schema.md）。
 # 「waiver 签发」是人闸门，但此前任意 `| W-1 | A1 |` 两列行即生效、且无签发人与理由字段，
 # 等于 agent 可以自己加一行把非 CRITICAL 失败降级——闸门是软的。
@@ -249,7 +251,7 @@ def _find_summary(project: Path, step: dict):
         rel = str(item.get("path", ""))
         if rel.endswith("summary.json"):
             return _resolve(project, rel)
-    guess = project / "analysis" / "steps" / str(step.get("id", "")) / "summary.json"
+    guess = project / PATHS["steps_dir"] / str(step.get("id", "")) / PATHS["summary"]
     return guess if guess.is_file() else None
 
 
@@ -267,9 +269,9 @@ def _assert_recompute(a: dict, project: Path):
     tolerance = float(spec.get("tolerance", 1e-9))
     if not step_id or not keys:
         raise FormError("recompute 断言缺 step_id/keys")
-    am = project / "analysis" / "manifest.json"
+    am = project / PATHS["manifest"]
     if not am.is_file():
-        return FAIL, "analysis/manifest.json 不存在"
+        return FAIL, f"{PATHS['manifest']} 不存在"
     manifest = json.loads(_read_strict(am))
     step = next((s for s in manifest.get("steps", []) if s.get("id") == step_id), None)
     if step is None:
@@ -356,7 +358,7 @@ def _row_get(row: dict, *names: str) -> str:
 
 
 def _claim_ids(project: Path) -> set[str] | None:
-    path = project / "20-lit" / "20-claims-map.md"
+    path = project / PATHS["claims"]
     if not path.is_file():
         return None
     _, rows = _md_table(path)
@@ -369,7 +371,7 @@ def _claim_ids(project: Path) -> set[str] | None:
 
 
 def _ref_ids(project: Path) -> set[str] | None:
-    path = project / "20-lit" / "22-refs.json"
+    path = project / PATHS["refs"]
     if not path.is_file():
         return None
     data = json.loads(_read_strict(path))
@@ -386,7 +388,7 @@ def _ref_ids(project: Path) -> set[str] | None:
 
 
 def _manifest_steps(project: Path) -> dict[str, dict] | None:
-    path = project / "analysis" / "manifest.json"
+    path = project / PATHS["manifest"]
     if not path.is_file():
         return None
     data = json.loads(_read_strict(path))
@@ -443,13 +445,13 @@ def _assert_trace(a: dict, project: Path):
         return FAIL, f"矩阵含 stale 行: {', '.join(stale[:5])}"
     claims = _claim_ids(project)
     if claims is None:
-        return FAIL, "20-lit/20-claims-map.md 不存在，无法判孤儿 claim"
+        return FAIL, f"{PATHS['claims']} 不存在，无法判孤儿 claim"
     refs = _ref_ids(project)
     if refs is None:
-        return FAIL, "20-lit/22-refs.json 不存在，无法判孤儿引用"
+        return FAIL, f"{PATHS['refs']} 不存在，无法判孤儿引用"
     steps = _manifest_steps(project)
     if steps is None:
-        return FAIL, "analysis/manifest.json 不存在，无法判孤儿产物"
+        return FAIL, f"{PATHS['manifest']} 不存在，无法判孤儿产物"
     orphan_claims = sorted(claims - claim_ids_matrix)
     orphan_refs = sorted(refs - refs_used)
     used_steps = {sid for sid in steps if any(sid in cell for cell in step_cells)}
@@ -561,8 +563,8 @@ def run_assertion(a: dict, project: Path):
 
 
 def _analysis_fingerprint(project: Path):
-    """当前 analysis/manifest.json 的指纹；缺失或坏即 None（只用于过期提示，不参与判定）。"""
-    p = project / "analysis" / "manifest.json"
+    """当前 manifest 的指纹；缺失或坏即 None（只用于过期提示，不参与判定）。"""
+    p = project / PATHS["manifest"]
     if not p.is_file():
         return None
     try:
@@ -583,7 +585,7 @@ def _stale_note(manifest: dict, project: Path) -> None:
         return
     current = _analysis_fingerprint(project)
     if current is None:
-        print("  [提示] analysis/manifest.json 缺失：本工单的 recompute 断言无源可依")
+        print(f"  [提示] {PATHS['manifest']} 缺失：本工单的 recompute 断言无源可依")
         return
     if current != recorded:
         print(f"  [提示] 工单已过期：manifest 指纹 {current[7:19]}… ≠ 工单记录 "

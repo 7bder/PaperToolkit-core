@@ -27,9 +27,13 @@ from __future__ import annotations
 import argparse
 import ast
 import importlib.util
+import json
+import re
 import sys
 import tempfile
 from pathlib import Path
+
+import yaml
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -39,6 +43,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = ROOT / "tools"
 ADAPTERS = ROOT / "adapters"
 GUARDS = ROOT / "scripts" / "guards"
+sys.path.insert(0, str(TOOLS))
 
 
 def _load(path: Path, name: str):
@@ -155,6 +160,67 @@ def check() -> tuple:
     findings += _diff("N-6 ASSERTION_TYPES（verify vs 生成器）", v_types, g_types)
     findings += _diff("N-6 ASSERTION_TYPES（verify vs 40-profiles）", v_types, p_types)
     notes.append(f"N-6 断言类型 {len(v_types)} 类")
+
+    # N-7 契约 assertion enum ↔ verify.ASSERTION_TYPES
+    vm_schema = json.loads((ROOT / "contracts" / "verify-manifest.schema.json")
+                           .read_text(encoding="utf-8"))
+    am_schema = json.loads((ROOT / "contracts" / "analysis-manifest.schema.json")
+                           .read_text(encoding="utf-8"))
+    enum = set(vm_schema["definitions"]["assertion"]["properties"]["type"]["enum"])
+    findings += _diff("N-7 断言 enum（schema vs verify）", enum, v_types)
+    notes.append(f"N-7 契约 enum {len(enum)} 类")
+
+    # N-8 schema 版本 ↔ 代码
+    vm_const = vm_schema["properties"]["schema"]["const"]
+    am_const = am_schema["properties"]["schema"]["const"]
+    findings += _diff("N-8 schema 版本（verify vs verify-manifest）",
+                      vf.SCHEMA_VERSION, vm_const)
+    findings += _diff("N-8 schema 版本（verify vs analysis-manifest）",
+                      vf.SCHEMA_VERSION, am_const)
+    notes.append(f"N-8 schema 版本 {vf.SCHEMA_VERSION}")
+
+    # N-9 waiver 列数 / CRITICAL ↔ 契约
+    waiver_lines = (ROOT / "contracts" / "waivers.schema.md").read_text(
+        encoding="utf-8").splitlines()
+    col_line = next((ln for ln in waiver_lines if ln.strip().startswith("| 编号 |")), "")
+    cols = len([c for c in col_line.strip("|").split("|")]) if col_line else 0
+    crit_line = next((ln for ln in waiver_lines if "CRITICAL 断言" in ln), "")
+    crit = set(re.findall(r"`([a-z_]+)`", crit_line))
+    findings += _diff("N-9 waiver 列数", vf.WAIVER_MIN_COLS, cols)
+    findings += _diff("N-9 waiver CRITICAL", set(vf.CRITICAL_TYPES), crit)
+    notes.append(f"N-9 waiver {cols} 列 / CRITICAL {sorted(crit)}")
+
+    # N-10 枚举 / 轴 ↔ 契约或数据
+    step_props = am_schema["definitions"]["step"]["properties"]
+    ns_rounds = tuple(_ast_value(ADAPTERS / "new-step.py", "ROUNDS"))
+    ns_outcomes = tuple(_ast_value(ADAPTERS / "new-step.py", "OUTCOMES"))
+    findings += _diff("N-10 ROUNDS", set(ns_rounds), set(step_props["round"]["enum"]))
+    findings += _diff("N-10 OUTCOMES", set(ns_outcomes),
+                      set(step_props["outcome"]["enum"]))
+    paper_types = set(_ast_value(ADAPTERS / "gen-worklist-track.py", "PAPER_TYPES"))
+    profile_types = set()
+    for p in sorted((ROOT / "profiles").glob("*.yaml")):
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        pt = (data.get("axes") or {}).get("paper_type")
+        if isinstance(pt, str):
+            profile_types.add(pt)
+    findings += _diff("N-10 PAPER_TYPES（代码 vs profiles）", paper_types, profile_types)
+    for_each = set(_ast_value(ADAPTERS / "gen-worklist-track.py", "FOR_EACH_AXES"))
+    task_axes = set()
+    for p in sorted((ROOT / "assets" / "tasks").glob("*.yaml")):
+        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        if isinstance(data.get("for_each"), str):
+            task_axes.add(data["for_each"])
+    findings += _diff("N-10 FOR_EACH_AXES（代码 vs 任务库）", for_each, task_axes)
+    notes.append(f"N-10 paper_type {sorted(profile_types)} / for_each {sorted(task_axes)}")
+
+    # N-11 任务模板键 ↔ 契约
+    task_schema = json.loads((ROOT / "contracts" / "task-template.schema.json")
+                             .read_text(encoding="utf-8"))
+    task_keys = set(_ast_value(ADAPTERS / "gen-worklist-track.py", "TASK_KEYS"))
+    findings += _diff("N-11 TASK_KEYS（代码 vs schema）", task_keys,
+                      set(task_schema["properties"]))
+    notes.append(f"N-11 任务模板键 {len(task_keys)} 个")
 
     return findings, notes
 

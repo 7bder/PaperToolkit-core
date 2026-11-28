@@ -59,7 +59,7 @@
         "outputs": {
           "type": "array",
           "minItems": 1,
-          "description": "中间产物必须落盘 out/；不允许内存态接力",
+          "description": "至少含 summary.json（结论）；out/ 存放中间产物且必须落盘；不允许内存态接力",
           "items": { "$ref": "#/definitions/ioItem" }
         },
         "params": {
