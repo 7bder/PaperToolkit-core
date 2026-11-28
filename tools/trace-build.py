@@ -40,7 +40,12 @@ DEFAULT_OUT = "20-lit/24-trace-matrix.md"
 COLUMNS = ["claim_id", "正文位置", "证据", "分析 step", "summary 键",
            "Fig./Table", "边界", "判据级别", "状态"]
 
-CLAIM_ID_RE = re.compile(r"(?<![A-Za-z0-9-])C-[0-9]+(?![0-9])")
+# 与 tools/verify.py 同源的"口径常量"（守卫 50-parity.py 比对 pattern 是否相等）。
+# 此前是 C-[0-9]+，"C-2024a" 在这里被截成 C-2024、在 verify 侧却合法 → 矩阵漏行、判据判孤儿。
+CLAIM_ID_RE = re.compile(r"C-[A-Za-z0-9-]+")
+# 正文里的标记需要词边界（避免把 "XC-1" 认成 C-1）；边界属于用法，不属于字符集。
+CLAIM_IN_TEXT_RE = re.compile(r"(?<![A-Za-z0-9-])" + CLAIM_ID_RE.pattern + r"(?![A-Za-z0-9-])")
+REFS_TOKEN_RE = re.compile(r"refs:([A-Za-z0-9_.:-]+)")
 FIG_ID_RE = re.compile(r"\b(Fig|Table)\.?\s*([0-9]{1,3})\b")
 REF_PREFIX_RE = re.compile(r"\b(refs|direct-data|external):")
 LEVEL_OK = ("a", "b", "exploratory", "-")
@@ -140,15 +145,20 @@ def load_steps(project: Path) -> dict:
     return steps
 
 
-def load_ref_ids(project: Path) -> list:
-    """与 verify.py 的 ref 口径一致：id → citekey → key → doi，取第一个非空。"""
+def load_ref_ids(project: Path):
+    """与 verify.py 的 ref 口径一致：id → citekey → key → doi，取第一个非空。
+
+    **返回 None 表示不可判定**（`22-refs.json` 缺失或不是合法 JSON），与 `verify._ref_ids`
+    同口径。此前这里返回 `[]`，会让孤儿引用恒为 0、矩阵头打印「孤儿引用 0」，
+    而同一份输入 verify 的 trace 断言是硬 FAIL——报表全绿、真闸门说红。
+    """
     path = project / "20-lit" / "22-refs.json"
     if not path.is_file():
-        return []
+        return None
     try:
         data = json.loads(_read(path))
     except json.JSONDecodeError:
-        return []
+        return None
     items = data if isinstance(data, list) else (data.get("refs") or [])
     out = []
     for item in items:
@@ -179,7 +189,7 @@ def load_figures(project: Path) -> dict:
             continue
         label = f"{'Fig' if fig.group(1).lower().startswith('fig') else 'Table'}." \
                 f"{int(fig.group(2))}"
-        for cid in CLAIM_ID_RE.findall(joined):
+        for cid in CLAIM_IN_TEXT_RE.findall(joined):
             mapping.setdefault(cid, [])
             if label not in mapping[cid]:
                 mapping[cid].append(label)
@@ -195,7 +205,7 @@ def scan_sections(project: Path) -> dict:
     for path in sorted(d.glob("*.md")):
         rel = path.relative_to(project).as_posix()
         for i, line in enumerate(_read(path).splitlines(), 1):
-            for cid in CLAIM_ID_RE.findall(line):
+            for cid in CLAIM_IN_TEXT_RE.findall(line):
                 found.setdefault(cid, f"{rel}#L{i}")
     return found
 
@@ -226,6 +236,10 @@ def normalize_evidence(raw: str, ref_ids: list, cid: str, warns: list) -> str:
                 parts.append(chunk)
         return " ; ".join(parts)
     tokens = [p.strip() for p in re.split(r"\s*[,，;；]\s*", text) if p.strip()]
+    if ref_ids is None:
+        # 无文献表可比：不猜、也不静默——原文保留并告警（猜成 refs: 会让孤儿判定失真）
+        warns.append(f"{cid} 证据列未经文献表校验（22-refs.json 不可用）：按原文保留")
+        return text
     known = set(ref_ids)
     if tokens and all(t in known for t in tokens):
         return " ; ".join(f"refs:{t}" for t in tokens)
@@ -340,19 +354,23 @@ def build_rows(claims: list, steps: dict, sections: dict, figures: dict,
     return rows, cur_fp
 
 
-def orphan_stats(rows: list, claims: list, steps: dict, ref_ids: list) -> dict:
+def orphan_stats(rows: list, claims: list, steps: dict, ref_ids) -> dict:
     used_refs = set()
     for r in rows:
-        used_refs.update(re.findall(r"refs:([A-Za-z0-9_.:-]+)", r["证据"]))
+        used_refs.update(REFS_TOKEN_RE.findall(r["证据"]))
     used_steps = set()
     for r in rows:
         for sid in steps:
             if sid in r["分析 step"]:
                 used_steps.add(sid)
+    # ref_ids 为 None = 不可判定：不得冒充 0（0 会被读成「引用全部对得上」）
+    orphan_refs = None if ref_ids is None else len(
+        [r for r in ref_ids if r not in used_refs])
     return {
         "claims": len(claims),
         "orphan_claims": sum(1 for r in rows if r["状态"] == "orphan"),
-        "orphan_refs": len([r for r in ref_ids if r not in used_refs]),
+        "orphan_refs": orphan_refs,
+        "refs_decidable": ref_ids is not None,
         "orphan_products": len([s for s in steps if s not in used_steps]),
         "stale": sum(1 for r in rows if r["状态"] == "stale"),
     }
@@ -371,8 +389,10 @@ def render(rows: list, stats: dict, steps: dict, cur_fp: dict, date: str | None)
         lines.append(f"- 生成日期：{date}")
     else:
         lines.append("- 生成日期：-（省略以保字节稳定；留档用 --date YYYY-MM-DD）")
+    refs_cell = ("不可判定（22-refs.json 缺失或非法）"
+                 if stats.get("orphan_refs") is None else stats["orphan_refs"])
     lines.append(f"- 统计：claim {stats['claims']} 条 / 孤儿 claim {stats['orphan_claims']} / "
-                 f"孤儿引用 {stats['orphan_refs']} / 孤儿产物 {stats['orphan_products']}"
+                 f"孤儿引用 {refs_cell} / 孤儿产物 {stats['orphan_products']}"
                  + (f" / stale {stats['stale']}" if stats["stale"] else ""))
     lines.append("- 指纹：" + _manifest_fp(steps))
     lines.append("- step 指纹：" + "; ".join(f"{sid}={cur_fp[sid]}" for sid in sorted(cur_fp)))
@@ -402,6 +422,8 @@ def build(project: Path, out_rel: str, date: str | None) -> tuple:
     out_path = project / out_rel
     prev = load_previous(out_path)
     warns: list = []
+    if ref_ids is None:
+        warns.append("22-refs.json 缺失或非法 JSON：孤儿引用不可判定（不得当作 0 上报）")
     rows, cur_fp = build_rows(claims, steps, sections, figures, ref_ids, prev, warns)
     stats = orphan_stats(rows, claims, steps, ref_ids)
     return render(rows, stats, steps, cur_fp, date), stats, warns
@@ -541,6 +563,18 @@ def selftest() -> int:
         rc = subprocess.run([sys.executable, str(verify_py), "task-trace",
                              "--project", str(proj)], capture_output=True).returncode
         check("干净矩阵 → verify rc=0", rc, 0)
+
+        # 回归（批 A3）：22-refs.json 缺失 → 孤儿引用「不可判定」，不得冒充 0。
+        # 修复前 load_ref_ids 返回 []，矩阵头照打「孤儿引用 0」，而 verify 的 trace 是硬 FAIL
+        # ——报表全绿、真闸门说红。0 会被读成「引用全部对得上」，比不报更危险。
+        refs_path = proj / "20-lit" / "22-refs.json"
+        backup = refs_path.read_text(encoding="utf-8")
+        refs_path.unlink()
+        text4, stats4, warns4 = build(proj, out_rel, None)
+        check("refs 缺失 → orphan_refs 为 None（不可判定）", stats4["orphan_refs"], None)
+        check("refs 缺失 → 矩阵头写「不可判定」", "不可判定" in text4, True)
+        check("refs 缺失 → 有显式告警", any("不可判定" in w for w in warns4), True)
+        refs_path.write_text(backup, encoding="utf-8")
 
         # 人工列合并：改状态为 downgraded 后重生成应保留
         patched = text3.replace("| C-1 | 30-manuscript/sections/31-intro.md#L3 |",

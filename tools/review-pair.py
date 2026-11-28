@@ -67,12 +67,22 @@ def _split_row(line: str) -> list:
 
 
 def read_table(path: Path, columns: list) -> list:
-    """读 Markdown 表：按表头列名取值，列序无关；缺列即形态错。"""
+    """读 Markdown 表：按表头列名取值，列序无关；缺列即形态错。
+
+    **只读第一张表**，且发现后面还有表就硬失败：按轮拆成多张表时，第二张及以后的
+    意见会被静默忽略，而收敛判据只数读到的行——那等于「不写的轮次自动算零新增」。
+    """
+    lines = _read(path).splitlines()
     rows, header, in_table = [], None, False
-    for lineno, line in enumerate(_read(path).splitlines(), 1):
+    for lineno, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped.startswith("|"):
             if in_table and rows:
+                if any(rest.strip().startswith("|") for rest in lines[lineno:]):
+                    raise FormError(
+                        f"{path.name}:{lineno} 之后还有表格：本工具只读第一张表。"
+                        f"按轮拆表会让后续轮次被静默忽略（收敛判据失真）；"
+                        f"请用 round 列区分轮次，保持单表")
                 break
             in_table = False
             header = None
@@ -221,6 +231,15 @@ def check(project: Path, allow_pending: bool, min_reviewers: int,
         missing = sorted(LAYERS - set(layers))
         findings.append(("P-9", f"六层覆盖不足：{len(layers)}/{require_layers}，缺 {missing}"))
 
+    # C1-b：有计划、无意见行 —— 不硬判（可能真的零意见），但必须让人看见。
+    # 收敛判据按「意见表里的 CRIT/MAJOR 行数」算，空轮会自动算成零新增；
+    # 若不提示，凭空建一个空的 42-round-plan-r2.md 就能凑出"连续两轮无新增"。
+    planned = plan_rounds(project)
+    seen = {int(ROUND_RE.match(r["round"]).group(1)) for r in crows}
+    for rd in sorted(planned - seen):
+        print(f"  [warn] R{rd} 有 round-plan 但意见表无该轮行：若该轮确实零意见，"
+              f"请写进 43-round-summary.md；否则收敛会把它当零新增")
+
     stats = _stats(crows, rrows, rounds, layers)
     return findings, stats, crows, rrows
 
@@ -309,6 +328,29 @@ def selftest() -> int:
         w(COMMENTS_REL, comments(base_rows))
         w(RESPONSES_REL, responses(base_resp))
         w("40-review/42-round-plan-r1-2026-11-27.md", "plan r1\n")
+
+        # C1-a：按轮拆成多张表 → 硬失败（修复前第二张表被静默忽略，
+        # 等于「不写进第一张表的轮次自动算零新增」，收敛可被摆布）
+        w(COMMENTS_REL, comments(base_rows) + "\n### R2\n\n" + comments(
+            "| R-3 | R2 | Reviewer 5 | L2 | MINOR | §4 | 二轮意见 | accept | 已改 | fixed |\n"))
+        try:
+            check(proj, True, 2, 0)
+            check_eq("多表意见 → 形态错", "未抛错", "FormError")
+        except FormError as exc:
+            check_eq("多表意见 → 形态错", "只读第一张表" in str(exc), True)
+        w(COMMENTS_REL, comments(base_rows))
+
+        # C1-b：有计划文件但该轮零意见行 → 告警，但不改退出码
+        import contextlib as _ctx
+        import io as _io
+        w("40-review/42-round-plan-r2-2026-11-28.md", "plan r2\n")
+        _buf = _io.StringIO()
+        with _ctx.redirect_stdout(_buf):
+            _f, _s, _c, _r = check(proj, True, 2, 0)
+        check_eq("plan 有该轮但零意见 → 告警",
+                 "R2 有 round-plan" in _buf.getvalue(), True)
+        check_eq("该告警不进 findings（不改退出码）", _f, [])
+        (proj / "40-review" / "42-round-plan-r2-2026-11-28.md").unlink()
 
         findings, stats, crows, _ = check(proj, False, 2, 0)
         check_eq("全绿基线 findings=0", [f[0] for f in findings], [])

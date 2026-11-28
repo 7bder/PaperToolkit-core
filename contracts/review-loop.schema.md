@@ -93,6 +93,14 @@
 | P-6 | `state=verified` 的返修行 `evidence` 必填 | FAIL |
 | P-7 | `state` 与 `verdict` 自洽（accept→fixed/verified；reject→rejected；defer→deferred） | rc=2 |
 | P-8 | 同轮 `reviewer` 数 ≥ `--min-reviewers`（默认 2） | FAIL |
+| P-9 | 意见覆盖的层数 ≥ `--require-layers`（默认 0 = 不查；设为 6 时按 L1–L6 查缺） | FAIL |
+
+**形态侧的两条硬约束**（C1，2026-11-28 起）：
+
+- 意见表**只认第一张表**；文件里出现第二张表即 `FormError`——按轮拆表会让后续轮次被静默忽略，
+  而收敛判据只数读到的行，等于"不写进第一张表的轮次自动算零新增"；
+- `42-round-plan-r<N>` 存在而意见表无该轮行时，打 `[warn]` 但不改退出码（可能确实零意见），
+  提示把结论写进 `43-round-summary.md`。
 
 ## 7. 收敛判据（防「评审表演」）
 

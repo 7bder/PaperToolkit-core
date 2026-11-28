@@ -232,3 +232,82 @@ MVP 目标：以**工单轨（无 orchd 引擎）**跑通一篇 data-first 论�
 - **不做**：定版批次不加功能、不改判据语义、不动 schema 字段名；只做清洁与口径统一。
 - **影响面**：`VERSION`、`SKILL.md`（frontmatter + 能力表 2 处 + 3 处 MVP→v1.0 表述）、
   `README.md`（版本行 + 重写差距段）、`ROADMAP.md`（标题区间 + §11 定版收口与 v1.1 候选）。
+
+## v1.1.0（2026-11-28）
+
+> 内容 = D-19（批 A）+ D-20（批 B–E），源自 `design/EVALUATION-v1.0-20261128.md` 的 26 条评估与逐条核验。
+> **破坏性变更**：waiver 台账由「任意两列」改为 5 列（编号|断言|签发人|日期|理由）；
+> 发布面 72 → 74 文件（新增 `install.py` 与 `contracts/waivers.schema.md`）；
+> 工单 `done` 计数会下降（原先短路成 done 的 blocked 任务显形）。
+> 新增守卫 `50-parity.py`；未完成项：C1-c（跨轮复发语义）、docx 后端、`release.py`。
+
+### D-19 批 A：四条机械假绿修正（2026-11-28）
+
+- **决策**：按 `design/REMEDIATION-PLAN-v1.1-20261128.md` 批 A 修四条：
+  ① `consistency-check` 的 `FENCE_MARKS` 去掉 `***`（CommonMark 里它是 thematic break，不是围栏）；
+  ② `_statuses` 把前置判定提到落盘判定之前；③ `trace-build.load_ref_ids` 缺文件/坏 JSON 返回
+  `None`（不可判定）而非 `[]`；④ `verify._md_table` 只读第一张表，检测到多表打提示。
+- **理由**：四条都会产出**假绿**——`***` 之间的引用整段免检；目标文件一落盘工单就短路成 done
+  （同一行内状态 `done` 与前置「未完成」自相矛盾）；缺文献表时矩阵头照打「孤儿引用 0」；
+  `_md_table` 把第二张表按首表表头解析（实测 4 行里 3 行是污染），使 `count_distinct` 的
+  `min_rows` 可被同文件其他表格喂饱——**M7b.1 刚加的防凑数判据被另一个函数捅穿**。
+- **反向用例**（各进各的 selftest，证明修复前会红）：`***` 夹 `[9]` → rc=1；目标在盘 + 前置未完成
+  → `blocked`；缺 `22-refs.json` → `orphan_refs is None` 且矩阵头写「不可判定」；两表文件 →
+  `count_distinct` 只算 1 行故 FAIL（修复前 4 行假绿）。
+- **行为变化（须知）**：工单 `done` 数会减少——原本短路成 done 的 blocked 任务显形。这是假绿改
+  正确红，**不是回归**。5-revision 的旧工单未重生成，故其 `task-traceability` 仍显示 done；
+  重生成后会变 blocked。
+- **A4 实现取舍**：未改 `_md_table` 签名（保持 `(header, rows)`），改为函数内部检测并打印提示，
+  避免 4 处调用联动改动；代价是多表提示走 stdout 而非结构化返回。
+- **影响面**：`tools/consistency-check.py`、`adapters/gen-worklist-track.py`、`tools/trace-build.py`、
+  `tools/verify.py`、`scripts/guards/30-verify-selftest.py`。
+
+### D-20 批 B–E：语义修复、评审环收口与口径治本（2026-11-28）
+
+**批 B（3 条语义缺陷）**
+
+- **B1** typeset `--verify` 的引用计数只认正文：先剥 `verbatim/lstlisting/Verbatim`、
+  `table/figure/tabular` 环境与标题命令参数，再计 `\citep{` 与字面 `[n]`——与 md 侧 para/list 同口径。
+  此前对全文计数，代码块 `arr[1]`、表注 `[1]` 都算引用 → **正常稿假红**，管线卡在 P6b。
+- **B2** install 重装同步删除多余文件：`copytree(dirs_exist_ok=True)` 只增不删，使 extra 漂移恒非空，
+  而 `--check` 提示的修复动作正是"重装" → **死循环**。现按 `release_files()` 差值清理并扫空目录。
+- **B3** waiver 台账须 5 列（编号|断言|签发人|日期|理由），缺列/空值 → rc=2；新增
+  `contracts/waivers.schema.md`。此前任意两列行即生效、无签发人字段 → agent 自己加一行就能把非 CRITICAL
+  失败变通过，"waiver 签发"这道人闸门形同虚设。**顺带修**：`load_waivers` 抛的 FormError 未被捕获，
+  会退成 traceback rc=1，把"台账不合规"伪装成"断言失败"。
+
+**批 C（评审环形态面）**
+
+- **C1-a** `read_table` 发现第二张表即 `FormError`：按轮拆表会让后续轮次被静默忽略，而收敛判据只数
+  读到的行 → 等于"不写进第一张表的轮次自动算零新增"。
+- **C1-b** 有计划文件而该轮零行 → `[warn]`，不改退出码（可能确实零意见），提示写进 `43-round-summary.md`。
+- **未做 C1-c（显式登记）**：把 `43-round-summary` 纳入收敛计数需先定"跨轮复发算不算新增"的语义与表格式，
+  属契约变更，留待裁定。**当前收敛语义仍是**「连续两轮未在意见表写入新 CRITICAL/MAJOR」——
+  这比文档原先暗示的"连续两轮无新增问题"弱一档，已在此写明。
+
+**批 D（治本 + 低风险）**
+
+- **D1** 新增 `scripts/guards/50-parity.py`：机检六对口径（围栏集合 / claim 正则 / citekey 字符集 /
+  多表解析 / 发布面真源 / 断言白名单三份）。反向控制实测：篡改 typeset 的 `FENCE_MARKS` → rc=1 且报出差异；
+  为此把 `verify`/`trace-build` 的内联正则提成同源常量（`CLAIM_ID_RE` / `REFS_TOKEN_RE`）。
+- **D2** `install.py` 改由 `MANIFEST.in` 驱动（新增 `manifest_specs()`），不再硬编码 `RELEASE_DIRS`。
+  **顺带暴露真实漂移**：`MANIFEST.in` 有 `include install.py`，而原 `RELEASE_FILES` 不含它 ——
+  白名单说发布、安装器不 vend，副本里从来没有安装器。修正后发布面 72 → 74 文件（含新增契约）。
+- **D3** `AGENTS.md` 模板改用 `{SKILL_ROOT}` 占位、安装时注入；模板本身不再带本机绝对路径。
+- **D4** `taskgraph.json` 落点从 `skill_root/build/` 改为 `<project>/build/`：多项目共用一个安装副本时
+  不再互相覆盖（此前后跑的会冲掉前一个项目的 graph）。
+
+**批 E（口径与诚实性）**
+
+- 契约：`review-loop` 补 P-9 与两条形态硬约束；`traceability` "两列可改" → "三列可改"（与实现一致）；
+  `modes/data-first.yaml` 补注册 G12 / G21 / G22。
+- `refs-gate --round targeting` 此前只是 argparse 的合法取值、**没有任何行为分支**（用户会以为已实现）→
+  改为显式 rc=2「未实现」。
+- `refs-gate` selftest 的配额断言原为**算术恒真**（`len(31) > 30`，根本没碰 gate 分支）→ 改为真跑 CLI
+  的 scoping 分支，断言发请求前拦截 rc=1，并验证参数错可与之区分（rc=2）。
+- `gen-worklist` 的 `order` 非整数时抛 `ShapeError`（此前裸 traceback）；`install --selftest` 覆盖全部 5 个守卫。
+
+- **影响面**：`tools/{verify,trace-build,review-pair,refs-gate,consistency-check}.py`、
+  `adapters/{gen-worklist-track,typeset-latex}.py`、`install.py`、`scripts/guards/{30,50}.py`、
+  `contracts/{review-loop,traceability,waivers}`、`modes/data-first.yaml`、`SKILL.md`、`README.md`、`ROADMAP.md`。
+- **验收**：15 项（5 守卫 + 10 工具 selftest）全 rc=0；发布版需按新白名单重建。

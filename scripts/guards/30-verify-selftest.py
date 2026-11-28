@@ -81,6 +81,10 @@ def build_fixture(tmp: Path) -> dict:
     # 表头被改名（契约漂移）→ 形态错，不能降级为 FAIL
     write(tmp / "40-review" / "reporting-nocol.md",
           "| 条目 | 状态 | 位置 | 未满足修法 |\n|---|---|---|---|\n| 1 | yes | 引言 1 | — |\n")
+    # 批 A4 回归：同文件第二张表不得被按首表表头解析（否则 min_rows 可被别的表喂饱）
+    write(tmp / "40-review" / "mixed.md",
+          "| 条目 | 状态 |\n|---|---|\n| 1 | yes |\n\n中间说明文字\n\n"
+          "| 别的 | 列 |\n|---|---|\n| x | y |\n| z | w |\n")
 
     step_dir = tmp / "analysis" / "steps" / "01-recompute"
     write(step_dir / "step.py", (
@@ -156,10 +160,10 @@ def build_fixture(tmp: Path) -> dict:
 
     write(tmp / "00-admin" / "08-waivers.md", """# waivers
 
-| 编号 | 断言 | 日期 | 说明 |
-|---|---|---|---|
-| W-1 | W1 | 2026-11-27 | 非 CRITICAL 测试 |
-| W-2 | W2 | 2026-11-27 | CRITICAL 测试 |
+| 编号 | 断言 | 签发人 | 日期 | 理由 |
+|---|---|---|---|---|
+| W-1 | W1 | Chen Qi | 2026-11-27 | 非 CRITICAL 测试 |
+| W-2 | W2 | Chen Qi | 2026-11-27 | CRITICAL 测试 |
 """)
 
     # per_dir（F-7）：两个完整 step 目录 + 一个残缺 step 目录
@@ -310,6 +314,10 @@ def build_fixture(tmp: Path) -> dict:
              "assertions": [{"type": "count_distinct", "id": "CD7",
                              "count_distinct": {"path": "40-review/reporting-pass.md",
                                                 "column": "稿件定位", "min_rows": "6"}}]},
+            {"task": "task-cd-multitable",
+             "assertions": [{"type": "count_distinct", "id": "CD8",
+                             "count_distinct": {"path": "40-review/mixed.md",
+                                                "column": "条目", "min_rows": 2}}]},
         ],
     }
 
@@ -405,6 +413,7 @@ def main() -> int:
             ("task-cd-nocol", 2),        # 表头被改名：形态错，不得降级为 FAIL
             ("task-cd-missing", 1),      # 文件不存在：不得因缺文件而 PASS
             ("task-cd-badarg", 2),       # min_rows 写成字符串：形态错
+            ("task-cd-multitable", 1),   # 第二张表不得被算进来（修复前 4 行 → 假绿）
         ]
         for task, want in cases:
             got = run_verify(tmp, task)
@@ -451,6 +460,22 @@ def main() -> int:
         got = run_verify(tmp, "task-waiver-critical")
         ok = ok and got == 2
         print(f"  [{'ok' if got == 2 else 'BAD'}] task-waiver-critical: rc={got} (期望 2)")
+
+        # 批 B3 回归：waiver 须 5 列（编号|断言|签发人|日期|理由）。
+        # 修复前任意两列行即生效 → "waiver 签发"这道人闸门可被 agent 自己加行绕过。
+        wpath = tmp / "00-admin" / "08-waivers.md"
+        good_waiver = wpath.read_text(encoding="utf-8")
+        wpath.write_text("| 编号 | 断言 | 理由 |\n|---|---|---|\n| W-1 | W1 | 少两列 |\n",
+                         encoding="utf-8")
+        got = run_verify(tmp, "task-waiver-noncritical")
+        ok = ok and got == 2
+        print(f"  [{'ok' if got == 2 else 'BAD'}] waiver 缺列 → rc=2: rc={got} (期望 2)")
+        wpath.write_text("| 编号 | 断言 | 签发人 | 日期 | 理由 |\n|---|---|---|---|---|\n"
+                         "| W-1 | W1 |  | 2026-11-28 | 签发人留空 |\n", encoding="utf-8")
+        got = run_verify(tmp, "task-waiver-noncritical")
+        ok = ok and got == 2
+        print(f"  [{'ok' if got == 2 else 'BAD'}] waiver 签发人为空 → rc=2: rc={got} (期望 2)")
+        wpath.write_text(good_waiver, encoding="utf-8")
 
         # run 断言失败时，工具的 stdout 结论行必须被带出来（否则只看到空原因）
         rc, out = run_verify_out(tmp, "task-run-fail-stdout")

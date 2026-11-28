@@ -30,12 +30,22 @@ from pathlib import Path
 SCHEMA_VERSION = 2
 MANIFEST_REL = Path("tools") / "verify-manifest.json"
 WAIVER_REL = Path("00-admin") / "08-waivers.md"
+# waiver 台账的合法形态：编号 | 断言 | 签发人 | 日期 | 理由（契约 contracts/waivers.schema.md）。
+# 「waiver 签发」是人闸门，但此前任意 `| W-1 | A1 |` 两列行即生效、且无签发人与理由字段，
+# 等于 agent 可以自己加一行把非 CRITICAL 失败降级——闸门是软的。
+WAIVER_MIN_COLS = 5
 
 PASS, FAIL, WAIVED = "PASS", "FAIL", "WAIVED"
 RC_PASS, RC_FAIL, RC_ERROR = 0, 1, 2
 
 # 核心证明类断言不可被 waiver 豁免：命中即形态错（rc=2），不是降级。
 CRITICAL_TYPES = {"run", "recompute", "trace"}
+
+# 与 tools/trace-build.py 逐字同源的"口径常量"：守卫 50-parity.py 比对两边是否相等。
+# 历史上 claim 正则两处不一（C-[0-9]+ vs C-[A-Za-z0-9-]+），"C-2024a" 被生成器丢行、
+# 却被判据判孤儿——两边都按自己的规则"正确"，只有放一起才看得出分歧。
+CLAIM_ID_RE = re.compile(r"C-[A-Za-z0-9-]+")
+REFS_TOKEN_RE = re.compile(r"refs:([A-Za-z0-9_.:-]+)")
 
 
 def _resolve(project: Path, rel: str) -> Path:
@@ -79,17 +89,33 @@ def load_manifest(project: Path) -> dict:
 
 
 def load_waivers(project: Path) -> dict:
+    """读 waiver 台账：编号 → 断言 id。形态不符即 FormError（不静默降级为"无 waiver"）。
+
+    只认 5 列（编号|断言|签发人|日期|理由）：缺列或缺值说明没人真的签发过，
+    不能拿它换一个 WAIVED。CRITICAL 断言另有拒受理逻辑，见 verify_task。
+    """
     wpath = project / WAIVER_REL
     if not wpath.is_file():
         return {}
     waivers = {}
-    for line in wpath.read_text(encoding="utf-8", errors="replace").splitlines():
+    for lineno, line in enumerate(
+            wpath.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         stripped = line.strip()
         if not stripped.startswith("|"):
             continue
         cells = [c.strip() for c in stripped.strip("|").split("|")]
-        if len(cells) >= 2 and cells[0].startswith("W-"):
-            waivers[cells[1]] = cells[0]
+        if not cells or not cells[0].startswith("W-"):
+            continue
+        if all(set(c) <= set("-: ") and "-" in c for c in cells if c):
+            continue                                   # 表头分隔行
+        if len(cells) < WAIVER_MIN_COLS:
+            raise FormError(
+                f"{WAIVER_REL}:{lineno} waiver 须 {WAIVER_MIN_COLS} 列"
+                f"（编号|断言|签发人|日期|理由），实为 {len(cells)} 列：{stripped[:60]}")
+        if not all(cells[1:WAIVER_MIN_COLS]):
+            raise FormError(
+                f"{WAIVER_REL}:{lineno} waiver 的断言/签发人/日期/理由不得为空：{stripped[:60]}")
+        waivers[cells[1]] = cells[0]
     return waivers
 
 
@@ -289,12 +315,24 @@ def _assert_recompute(a: dict, project: Path):
 
 
 def _md_table(path: Path) -> tuple[list[str], list[dict]]:
-    """解析第一个 Markdown 表：返回 (表头, 行字典)；无表头即形态错。"""
+    """解析**第一张** Markdown 表：返回 (表头, 行字典)；无表头即形态错。
+
+    只取第一张表：遇到表外内容即停。此前不设边界，会把后面的表格行也按首表表头解析——
+    实测 4 行里 3 行是别的表的污染数据，直接导致 `count_distinct` 的 min_rows 被喂饱
+    （防凑数判据反而被凑数）、`trace` 的 claim 行被无关表格污染。
+    检测到文件里还有表时打提示：不静默，也不擅自替用户挑表。
+    """
+    lines = _read_strict(path).splitlines()
     header: list[str] | None = None
     rows: list[dict] = []
-    for line in _read_strict(path).splitlines():
+    for idx, line in enumerate(lines):
         s = line.strip()
         if not s.startswith("|"):
+            if header is not None:
+                if any(rest.strip().startswith("|") for rest in lines[idx:]):
+                    print(f"  [提示] {path.name} 含多张表：仅第一张参与判定"
+                          f"（目标表请置于文件首个表格）")
+                break
             continue
         cells = [c.strip() for c in s.strip("|").split("|")]
         if not cells:
@@ -325,7 +363,7 @@ def _claim_ids(project: Path) -> set[str] | None:
     ids = set()
     for row in rows:
         cid = _row_get(row, "claim_id", "claim", "主张")
-        if re.fullmatch(r"C-[A-Za-z0-9-]+", cid):
+        if CLAIM_ID_RE.fullmatch(cid):
             ids.add(cid)
     return ids
 
@@ -384,7 +422,7 @@ def _assert_trace(a: dict, project: Path):
         if cid:
             claim_ids_matrix.add(cid)
         evidence = _row_get(row, "证据", "evidence")
-        refs_used.update(re.findall(r"refs:([A-Za-z0-9_.:-]+)", evidence))
+        refs_used.update(REFS_TOKEN_RE.findall(evidence))
         step_cell = _row_get(row, "分析 step", "分析step", "step")
         if step_cell:
             step_cells.append(step_cell)
@@ -589,7 +627,13 @@ def verify_task(project: Path, task_id: str) -> int:
     if not assertions:
         print(f"[形态错] {task_id} 断言为空（禁止静默 PASS）")
         return RC_ERROR
-    waivers = load_waivers(project)
+    try:
+        waivers = load_waivers(project)
+    except FormError as exc:
+        # 形态错必须 rc=2：此前这行在 try 之外，waiver 表形态不符会抛 traceback 退成 rc=1，
+        # 把"台账不合规"伪装成"断言失败"。
+        print(f"[形态错] {exc}")
+        return RC_ERROR
     print(f"[verify] {task_id}")
     _stale_note(manifest, project)
     blocked = []

@@ -555,10 +555,28 @@ def run_selftest() -> int:
     print(f"  [{'ok' if quota_ok else 'BAD'}] scoping_quota={quota} ({err or 'data-first'})")
     ok = ok and quota_ok
 
-    too_many = [{"title": f"Paper {i}"} for i in range(31)]
-    over = len(too_many) > (quota or 0)
-    print(f"  [{'ok' if over else 'BAD'}] 31 条 > quota 30")
-    ok = ok and over
+    # 真闸门：31 条走 CLI 的 scoping 分支，必须在**发请求前**硬拦。
+    # 此前这里只算 len(31) > quota(30) —— 算术恒真，根本没碰 gate 分支，
+    # 配额逻辑改坏了也照样 PASS（"覆盖"是假的）。
+    import shutil
+    import tempfile
+    too_many = [{"title": f"Paper {i}", "year": 2020, "venue": "J"} for i in range(31)]
+    tmpdir = tempfile.mkdtemp(prefix="ptk-quota-")
+    try:
+        fp = Path(tmpdir) / "refs-31.json"
+        fp.write_text(json.dumps(too_many, ensure_ascii=False), encoding="utf-8")
+        rc = main(["--refs", str(fp), "--round", "scoping"])
+        gate_ok = rc == 1
+        print(f"  [{'ok' if gate_ok else 'BAD'}] 31 条 → scoping 门实测 rc={rc}（期望 1，发请求前拦）")
+        ok = ok and gate_ok
+        # 不超配额不得被配额分支拦成 2（形态错）。用 --min-hits 越界制造一个必然的
+        # 用法错，确认 rc=2 来自参数校验而非配额分支——两条分支必须可区分。
+        rc2 = main(["--refs", str(fp), "--round", "scoping", "--min-answered", "0"])
+        split_ok = rc2 == 2
+        print(f"  [{'ok' if split_ok else 'BAD'}] 参数错独立出来 rc={rc2}（期望 2，非配额）")
+        ok = ok and split_ok
+    finally:
+        shutil.rmtree(tmpdir, ignore_errors=True)
     print("SELFTEST:", "PASS" if ok else "FAIL")
     return 0 if ok else 1
 
@@ -583,6 +601,13 @@ def main(argv=None) -> int:
 
     if args.selftest:
         return run_selftest()
+
+    if args.round == "targeting":
+        # 此前 --round targeting 只是 argparse 的一个合法取值，没有任何行为分支：
+        # 用户会以为 targeted 轮已验真，实际什么都没发生。宁可显式拒绝。
+        print("[用法错] --round targeting 尚未实现（当前只有 none / scoping）："
+              "targeted 轮的门限与四态规则未定，不要用它假装已验真", file=sys.stderr)
+        return 2
     if not args.refs:
         print("用法错误：--refs 必需（或用 --selftest）", file=sys.stderr)
         return 2

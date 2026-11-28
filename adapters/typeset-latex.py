@@ -58,6 +58,16 @@ UL_RE = re.compile(r"^[ \t]*[-*+][ \t]+(.*)$")
 OL_RE = re.compile(r"^[ \t]*[0-9]+[.)][ \t]+(.*)$")
 REFS_POINTER_RE = re.compile(r"`([^`]+)`")
 CITE_NUM_RE = re.compile(r"\[([0-9]+(?:[ \t]*[,，\-–][ \t]*[0-9]+)*)\]")
+# --verify 的引用计数只认正文，与 read_md 的 para/list 口径对齐。
+# 此前对全文计数：代码块里的 arr[1]、表注/图注里的 [1]、标题里的编号全被算成引用，
+# 装配稿只要出现这些形态就必报「引用标记数不一致」——正常输入被卡在 P6b。
+TEX_BLOCK_ENVS = ("verbatim", "verbatim*", "lstlisting", "Verbatim",
+                  "table", "table*", "figure", "figure*", "tabular", "tabular*")
+TEX_BLOCK_RE = re.compile(
+    r"\\begin\{(?P<env>" + "|".join(re.escape(e) for e in TEX_BLOCK_ENVS) + r")\}"
+    r".*?\\end\{(?P=env)\}", re.S)
+TEX_HEADING_ARG_RE = re.compile(
+    r"(?m)^\\(?:section|subsection|subsubsection|paragraph|subparagraph)\*?\{[^}]*\}")
 HEADING_NUM_RE = re.compile(r"^[ \t]*[0-9]+(?:\.[0-9]+)*[.)]?[ \t]+")
 RANGE_SEP_RE = re.compile(r"[-–]")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
@@ -501,8 +511,10 @@ def read_tex(tex: str) -> dict:
         labels.add(("fig", int(n)))
     for n in re.findall(r"\\label\{tab:([0-9]+)\}", tex):
         labels.add(("tab", int(n)))
-    cites = len(re.findall(r"\\citep?\{", tex)) + sum(
-        1 for _ in re.finditer(CITE_NUM_RE, tex))
+    # 只数正文（与 read_md 的 para/list 同口径）：先剥代码块/表格/图环境与标题命令
+    prose = TEX_HEADING_ARG_RE.sub("", TEX_BLOCK_RE.sub("", tex))
+    cites = len(re.findall(r"\\citep?\{", prose)) + sum(
+        1 for _ in re.finditer(CITE_NUM_RE, prose))
     return {
         "headings": heads,
         "labels": labels,
@@ -739,6 +751,16 @@ def selftest() -> int:
         broken3 = tex.replace(GENERATED_HEADER, "% edited by hand")
         check("去掉派生物标头即判红", bool(verify_tex(doc, broken3, None)), True)
         check("refs-json 侧回读也通过", verify_tex(doc, tex2, {1: "a", 2: "b"}), [])
+
+        # 批 B1 回归：--verify 的引用计数只认正文（与 read_md 的 para/list 同口径）。
+        # 修复前对全文正数：代码块里的 arr[1]、表注里的 [2] 都被算成引用（计 3 而非 1），
+        # 装配稿只要出现这些形态就必报「引用标记数不一致」——正常输入假红，卡在 P6b。
+        tex_code = (GENERATED_HEADER + "\n"
+                    "\\section{Intro}\n"
+                    "Text cite \\citep{a}.\n\n"
+                    "\\begin{verbatim}\narr[1] = 0\n\\end{verbatim}\n\n"
+                    "\\begin{table}\n\\caption{Cap [2]}\n\\end{table}\n")
+        check("代码块/表注里的 [n] 不计引用", read_tex(tex_code)["cites"], 1)
 
         # 7) CLI：生成 / --check / --verify
         check("生成 rc=0", _st_capture(["--in", "draft.md", "--out", "main.tex"]), EXIT_OK)

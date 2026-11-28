@@ -169,6 +169,10 @@ def load_tasks(skill_root: Path) -> dict:
                 raise ShapeError(f"{p.name} 含未知断言类型：{a!r}")
             if not a.get("id"):
                 raise ShapeError(f"{p.name} 断言缺 id")
+        order = data.get("order", 999)
+        if isinstance(order, bool) or not isinstance(order, int):
+            # 此前 select_tasks 里裸 int(order)，模板写错就抛 traceback 而非形态错
+            raise ShapeError(f"{p.name} 的 order 须是整数，实为 {order!r}")
         fe = data.get("for_each")
         if fe is not None and fe not in FOR_EACH_AXES:
             raise ShapeError(f"{p.name} 的 for_each={fe!r} 不在 {sorted(FOR_EACH_AXES)}")
@@ -432,15 +436,20 @@ def _statuses(graph: dict, project: Path) -> dict:
 
     前置未完成 → `blocked`（即便目标文件已在盘）：与 verify 的 BLOCKED 口径一致，
     避免「P2 没做、P5 的矩阵却显示 done」这种假绿。
+
+    注意顺序：**先判前置、再判落盘**。反过来的话，目标文件一落盘就短路成 done，
+    工单会在同一行里自相矛盾（状态 done、前置列写「未完成」），并给出错误的排期。
     """
     base = {t["id"]: _status(t["target"], project) for t in graph["tasks"]}
     out = {}
     for t in graph["tasks"]:
-        if base[t["id"]] == "done":
-            out[t["id"]] = "done"
-            continue
         blocked = [d for d in (t.get("depends_on") or []) if base.get(d, "todo") != "done"]
-        out[t["id"]] = "blocked" if blocked else "todo"
+        if blocked:
+            out[t["id"]] = "blocked"
+        elif base[t["id"]] == "done":
+            out[t["id"]] = "done"
+        else:
+            out[t["id"]] = "todo"
     return out
 
 
@@ -547,7 +556,9 @@ def run(mode_id: str, profile_id: str, project: Path, skill_root: Path, today: s
     for w in warns:
         print(f"[warn] {w}", file=sys.stderr)
 
-    build_dir = skill_root / "build"
+    # 落点跟着**项目**走，不跟技能根：多个项目共用一个安装副本时，
+    # 写进 skill_root/build/ 会互相覆盖（后跑的把它冲掉，前一个项目的 graph 就没了）。
+    build_dir = project / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     (build_dir / "taskgraph.json").write_text(
         json.dumps(graph, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -619,7 +630,7 @@ def selftest() -> int:
 
         rc = run("m", "p", project, root, "2026-11-27")
         check("生成 rc=0", rc, 0)
-        graph = json.loads((root / "build" / "taskgraph.json").read_text(encoding="utf-8"))
+        graph = json.loads((project / "build" / "taskgraph.json").read_text(encoding="utf-8"))
         check("选中 4 个任务（含 backfill 的 P9）",
               [t["id"] for t in graph["tasks"]],
               ["task-a", "task-b", "task-c", "task-extra"])
@@ -660,6 +671,19 @@ def selftest() -> int:
         check("target 落盘 → 状态 done", "| done |" in wl2, True)
         check("前置完成后不再 blocked",
               wl2.count("| blocked |") < wl.count("| blocked |"), True)
+
+        # 回归（批 A2）：目标在盘但前置未完成 → 必须 blocked，不得短路成 done。
+        # 修复前 `_statuses` 先判落盘、后判前置，工单会在同一行里自相矛盾
+        # （状态 done + 前置列写「未完成」）。
+        (project / "a.md").unlink()                             # task-a 回到未完成
+        (project / "b.md").write_text("x", encoding="utf-8")    # task-b 目标在盘
+        run("m", "p", project, root, "2026-11-27")
+        wl3 = (project / "tools" / "worklist-tasks.md").read_text(encoding="utf-8")
+        row_b = next(ln for ln in wl3.splitlines() if ln.startswith("| task-b |"))
+        check("目标在盘但前置未完成 → blocked", "| blocked |" in row_b, True)
+        check("不再短路成 done（避免同行自相矛盾）", "| done |" in row_b, False)
+        (project / "b.md").unlink()
+        (project / "a.md").write_text("x", encoding="utf-8")
 
         # 形态错：断言类型未知 / id 与文件名不一致 / 空断言
         (tdir / "bad1.yaml").write_text(
@@ -739,7 +763,7 @@ assertions:
 """, encoding="utf-8")
 
         rc = run("m", "child", project, root, "2026-11-27")
-        g_child = json.loads((root / "build" / "taskgraph.json").read_text(encoding="utf-8"))
+        g_child = json.loads((project / "build" / "taskgraph.json").read_text(encoding="utf-8"))
         ids = [t["id"] for t in g_child["tasks"]]
         check("extends 链可解析（rc=0）", rc, 0)
         check("for_each 按声明展开成一条", "task-rep-strobe" in ids, True)
@@ -761,13 +785,13 @@ assertions:
         check("floor 追加而非替换", floor_ids, ["A1", "F1", "F2"])
 
         rc = run("m", "base", project, root, "2026-11-27")
-        g_base = json.loads((root / "build" / "taskgraph.json").read_text(encoding="utf-8"))
+        g_base = json.loads((project / "build" / "taskgraph.json").read_text(encoding="utf-8"))
         check("未声明 reporting → 该任务不发射",
               [t["id"] for t in g_base["tasks"] if t["id"].startswith("task-rep")], [])
         check("未声明 reporting 仍能生成（rc=0）", rc, 0)
 
         rc = run("m", "stack", project, root, "2026-11-27")
-        g_stack = json.loads((root / "build" / "taskgraph.json").read_text(encoding="utf-8"))
+        g_stack = json.loads((project / "build" / "taskgraph.json").read_text(encoding="utf-8"))
         check("list-extends 叠加（rc=0）", rc, 0)
         check("叠加后 fragments 追加", g_stack["fragments"], ["frag-x"])
         check("叠加后 reporting 继承子档",
@@ -810,7 +834,7 @@ assertion_floor:
         # manifest 缺失 → recompute 不发射但给出 warn，其余照常
         (project / "analysis" / "manifest.json").unlink()
         rc = run("m", "p", project, root, "2026-11-27")
-        graph2 = json.loads((root / "build" / "taskgraph.json").read_text(encoding="utf-8"))
+        graph2 = json.loads((project / "build" / "taskgraph.json").read_text(encoding="utf-8"))
         check("manifest 缺失仍能生成（rc=0）", rc, 0)
         check("manifest 缺失 → B 只剩 A1",
               [a["id"] for a in graph2["tasks"][1]["assertions"]], ["A1"])

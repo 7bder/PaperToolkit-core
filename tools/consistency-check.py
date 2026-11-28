@@ -69,7 +69,7 @@ if hasattr(sys.stdout, "reconfigure"):
 sys.dont_write_bytecode = True                            # .pyc 内嵌本机绝对路径，属发布物污染
 
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
-FENCE_MARKS = ("```", "~~~", "***")
+FENCE_MARKS = ("```", "~~~")
 SCANNED_KINDS = ("heading", "table", "text")
 MAX_RANGE_SPAN = 500
 REGEX_LINE_BUDGET = 32 * 1024                             # 单行超预算截断，只用标准库 re
@@ -654,6 +654,13 @@ def run_selftest() -> int:
         rc, out = _st_capture(["ms", "--refs", "refs.md"])
         check("正样本 rc=0", rc, EXIT_OK)
         check("正样本报告 PASS", "RESULT: FAIL" not in out, True)
+
+        # 回归（批 A1）：`***` 在 CommonMark 是 thematic break，不是围栏。
+        # 修复前它被当围栏 → 其间引用整段免检（rc=0 假绿）；修复后必须报 ref-missing。
+        _st_write("ms/a.md", good + "\n***\n\nExtra cite [9].\n\n***\n")
+        rc, out = _st_capture(["ms", "--refs", "refs.md"])
+        check("*** 之间夹引用 → rc=1（不得当围栏跳过）", rc, EXIT_FAIL)
+        check("*** 之间报 ref-missing", "ref-missing" in out, True)
 
         # 判据 1：引用不存在的条目
         _st_write("ms/a.md", good.replace("cite [1]", "cite [4]"))

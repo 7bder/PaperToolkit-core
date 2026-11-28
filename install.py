@@ -36,14 +36,13 @@ SKIP_SUFFIXES = (".pyc", ".pyo")
 # 副本内会在运行时生成、不属于发布面的目录（gen-worklist-track 把 build/taskgraph.json
 # 写在 skill_root/build/ 下，装到论文仓后就成了副本里的「多出文件」）
 GENERATED_DIRS = {"build"}
-RELEASE_DIRS = [
-    "contracts", "profiles", "modes", "references", "static", "assets",
-    "adapters", "tools", "scripts"
-]
-RELEASE_FILES = [
-    "SKILL.md", "README.md", "VERSION", "MANIFEST.in", "CHANGELOG.md",
-    "LICENSE"
-]
+# 迁移期覆盖护栏（D-20）：复制来源已改为 MANIFEST.in，这里只用于"白名单是否漏声明"的断言。
+# 顺带暴露一处真实漂移：原 `RELEASE_FILES` 不含 install.py，而 MANIFEST.in 有
+# `include install.py` —— 白名单说发布、安装器不 vend，副本里就没有安装器。
+_EXPECT_FILES = ("SKILL.md", "README.md", "VERSION", "MANIFEST.in", "CHANGELOG.md",
+                 "LICENSE", "install.py")
+_EXPECT_DIRS = ("contracts", "profiles", "modes", "references", "static", "assets",
+                "adapters", "tools", "scripts")
 SKELETON = [
     "00-admin", "10-data", "20-lit", "analysis", "figures", "30-manuscript",
     "40-review", "50-typeset", "60-submission", "raw"
@@ -53,7 +52,7 @@ FEEDBACK_TEMPLATE = """# 技能回流收件箱（SKILL FEEDBACK）
 
 > 用途：在论文仓遇到技能问题时就地记一行，防丢，**不改本文件之外的技能副本**。
 > 类别：缺陷 / 疑问 / 改进　状态：open / 已回流 / 已修复
-> 真正修改只在技能仓 `C:\\VibeCoding\\skills\\V2-PaperToolkit` 发生。
+> 真正修改只在技能仓 `{SKILL_ROOT}` 发生。
 
 | id | 日期 | 类别 | 现象 | 最小复现 | 期望 vs 实际 | 临时绕过 | 状态 |
 |---|---|---|---|---|---|---|---|
@@ -64,7 +63,7 @@ AGENTS_TEMPLATE = """# 论文仓 AGENTS.md
 
 ## 目录边界（硬规则）
 - **本仓（论文仓）= 干活的地方**：写论文、跑技能命令都在这里完成。
-- **技能仓**：`C:\\VibeCoding\\skills\\V2-PaperToolkit` —— 只在那里**改工具**。
+- **技能仓**：`{SKILL_ROOT}` —— 只在那里**改工具**。
 - **绝不手改** `skills/papertoolkit/`（技能副本是派生物，重装会覆盖）。
 
 ## 技能位置与常用命令
@@ -82,14 +81,14 @@ AGENTS_TEMPLATE = """# 论文仓 AGENTS.md
 - 状态 `blocked` / `RESULT: BLOCKED` = 前置任务未完成，**不是**本任务做完了。
 
 ## 与开发仓（技能仓）交互
-开发仓（唯一真源）：`C:\\VibeCoding\\skills\\V2-PaperToolkit`
+开发仓（唯一真源）：`{SKILL_ROOT}`
 
 1. **反馈（论文仓 → 开发仓）**：遇技能问题 → 记 `00-admin/99-skill-feedback.md` 一行（**必带最小复现 + 临时绕过**，先绕过别停，反馈不阻塞论文），并告知用户"有 N 条待回流"。
 2. **处理（开发仓侧）**：用户在技能仓开 agent，读本仓该文件 → 逐条判定：缺陷 → 技能仓改 + `CHANGELOG` D-N；论文问题 → 就地关闭；回写状态「已回流」。
 3. **同步（开发仓 → 论文仓）**：先核对副本是否过期，再重装：
-   `python C:\\VibeCoding\\skills\\V2-PaperToolkit\\install.py --project . --check`
+   `python {SKILL_ROOT}/install.py --project . --check`
    （rc=0 一致 / rc=1 已过期或副本被改 / rc=2 未装或旧版无元数据）→ 需要时
-   `python C:\\VibeCoding\\skills\\V2-PaperToolkit\\install.py --project .`
+   `python {SKILL_ROOT}/install.py --project .`
    （只覆盖 `skills/papertoolkit/`，**不动论文产物**）；重装后核对 `skills/papertoolkit/VERSION`，并跑 `python tools/verify.py --list` 确认可用。
 4. **铁律**：本仓 agent **不直接改技能仓**；可读技能仓、可执行 install（显式、单向）。
 """
@@ -112,21 +111,57 @@ def _skip(path: Path) -> bool:
     return path.name in SKIP_NAMES or path.suffix in SKIP_SUFFIXES
 
 
+def manifest_specs() -> tuple:
+    """解析 MANIFEST.in（发布面的唯一真源）→ (单文件列表, {目录: [glob...]})。
+
+    此前 `MANIFEST.in` 自称"唯一真源"，install 却用硬编码 `RELEASE_DIRS`/`RELEASE_FILES`：
+    两处漂移无人发现——白名单里加了目录、安装器不认，就静默不 vend 该目录。
+    只支持 `include <file>` 与 `recursive-include <dir> <glob...>`；其余指令视为形态错。
+    """
+    mp = ROOT / "MANIFEST.in"
+    if not mp.is_file():
+        raise SystemExit("MANIFEST.in 缺失：发布面白名单是唯一真源，无它不得安装")
+    single: list = []
+    dirs: dict = {}
+    for lineno, raw in enumerate(mp.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        cmd, rest = parts[0], parts[1:]
+        if cmd == "include" and len(rest) == 1:
+            single.append(rest[0])
+        elif cmd == "recursive-include" and len(rest) >= 2:
+            dirs.setdefault(rest[0], []).extend(rest[1:])
+        else:
+            raise SystemExit(
+                f"MANIFEST.in:{lineno} 无法解析：{raw!r}"
+                f"（只支持 include <file> / recursive-include <dir> <glob...>）")
+    if not single or not dirs:
+        raise SystemExit("MANIFEST.in 至少要有一条 include 与一条 recursive-include")
+    return single, dirs
+
+
 def release_files() -> dict:
-    """发布面清单：相对技能根的 posix 路径 → sha256（不含缓存与安装元数据）。"""
+    """发布面清单：相对技能根的 posix 路径 → sha256（不含缓存与安装元数据）。
+
+    来源 = MANIFEST.in 解析结果，与 `vendor()` 的复制范围严格同源。
+    """
+    single, dirs = manifest_specs()
     files = {}
-    for rel in RELEASE_FILES:
+    for rel in single:
         p = ROOT / rel
         if p.is_file():
             files[p.relative_to(ROOT).as_posix()] = _sha256(p)
-    for d in RELEASE_DIRS:
+    for d, patterns in dirs.items():
         base = ROOT / d
         if not base.is_dir():
             continue
-        for p in sorted(base.rglob("*")):
-            if p.is_file() and not _skip(p) and not any(q.name in SKIP_NAMES
-                                                       for q in p.parents):
-                files[p.relative_to(ROOT).as_posix()] = _sha256(p)
+        for pat in patterns:
+            for p in sorted(base.rglob(pat)):
+                if p.is_file() and not _skip(p) and not any(q.name in SKIP_NAMES
+                                                           for q in p.parents):
+                    files[p.relative_to(ROOT).as_posix()] = _sha256(p)
     return files
 
 
@@ -139,17 +174,42 @@ def vendor(project: Path) -> int:
     project.mkdir(parents=True, exist_ok=True)
     pkg = project / PKG_REL
     pkg.mkdir(parents=True, exist_ok=True)
-    for rel in RELEASE_FILES:
+    single, dirs = manifest_specs()
+    for rel in single:
         src = ROOT / rel
         if src.is_file():
+            (pkg / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src, pkg / rel)
-    for d in RELEASE_DIRS:
+    for d in dirs:
         src = ROOT / d
         if src.is_dir():
             shutil.copytree(src, pkg / d, dirs_exist_ok=True)
+
+    # 副本是派生物：技能仓已删除的文件必须同步删掉。
+    # 只增不删的 copytree 会让 `--check` 的 extra 类漂移恒非空，而它给出的修复建议正是"重装"
+    # —— 重装又不会删，等于让用户反复执行一个改不了问题的动作。
+    files = release_files()
+    want = set(files)
+    removed = []
+    for p in sorted(pkg.rglob("*")):
+        if not p.is_file() or p.name == META_NAME:
+            continue
+        if any(q.name in SKIP_NAMES for q in p.parents):
+            continue
+        rel = p.relative_to(pkg).as_posix()
+        if rel not in want:
+            p.unlink()
+            removed.append(rel)
+    for d in sorted((p for p in pkg.rglob("*") if p.is_dir()),
+                    key=lambda x: -len(x.parts)):
+        if not any(d.iterdir()):
+            d.rmdir()
+    if removed:
+        shown = "、".join(removed[:5]) + (f" 等 {len(removed)} 个" if len(removed) > 5 else "")
+        print(f"[ok] 清理副本中技能仓已删除的文件：{shown}")
+
     print(f"[ok] 技能副本 → {pkg.relative_to(project).as_posix()}/（v{_version()}）")
 
-    files = release_files()
     (pkg / META_NAME).write_text(json.dumps({
         "schema": 1,
         "version": _version(),
@@ -177,7 +237,8 @@ def vendor(project: Path) -> int:
 
     agents = project / "AGENTS.md"
     if not agents.exists():
-        agents.write_text(AGENTS_TEMPLATE, encoding="utf-8")
+        agents.write_text(AGENTS_TEMPLATE.replace("{SKILL_ROOT}", ROOT.as_posix()),
+                          encoding="utf-8")
         print("[ok] 规则 → AGENTS.md")
     else:
         print("[skip] AGENTS.md 已存在，保留")
@@ -254,11 +315,19 @@ def check(project: Path) -> int:
 
 def selftest() -> int:
     ok = True
+    # D-20：MANIFEST.in 必须覆盖所有关键发布项 —— 白名单漏声明 = 静默不 vend
+    files = release_files()
+    ok = ok and _assert("MANIFEST 覆盖关键文件",
+                        [f for f in _EXPECT_FILES if f not in files], [])
+    ok = ok and _assert("MANIFEST 覆盖关键目录",
+                        [d for d in _EXPECT_DIRS
+                         if not any(k.startswith(d + "/") for k in files)], [])
     vt = ROOT / "tools" / "verify.py"
     ok = ok and subprocess.run(
         [sys.executable, "-X", "utf8",
          str(vt), "--selftest"]).returncode == 0
-    for guard in ("10-doc-refs.py", "40-profiles.py"):
+    for guard in ("10-doc-refs.py", "25-layering.py", "30-verify-selftest.py",
+                  "40-profiles.py", "50-parity.py"):
         gd = ROOT / "scripts" / "guards" / guard
         ok = ok and subprocess.run([sys.executable, "-X", "utf8",
                                     str(gd)]).returncode == 0
@@ -271,11 +340,23 @@ def selftest() -> int:
         with _quiet():
             vendor(proj)
         ok = ok and _assert("未改动 → check rc=0", check(proj), 0)
-        # 运行期产物（gen-worklist 写在 skill_root/build/）不算漂移
+        # 运行期产物（旧版 gen-worklist 曾写在 skill_root/build/；D-20 起改到 <project>/build/，
+        # 但历史副本里可能还有残留）不算漂移
         gen = proj / PKG_REL / "build" / "taskgraph.json"
         gen.parent.mkdir(parents=True, exist_ok=True)
         gen.write_text("{}\n", encoding="utf-8")
         ok = ok and _assert("build/ 产物不算漂移", check(proj), 0)
+
+        # 批 B2 回归：副本多出文件 → check 报 extra；重装必须能清掉。
+        # 只增不删的重装会让 extra 恒非空，而提示的修复动作正是"重装" → 死循环。
+        stray = proj / PKG_REL / "references" / "zz-removed-in-skill.md"
+        stray.write_text("stale\n", encoding="utf-8")
+        ok = ok and _assert("副本多出文件 → check rc=1", check(proj), 1)
+        with _quiet():
+            vendor(proj)
+        ok = ok and _assert("重装后 extra 被清 → check rc=0", check(proj), 0)
+        ok = ok and _assert("多余文件真的被删掉", stray.exists(), False)
+
         target = proj / PKG_REL / "tools" / "verify.py"
         target.write_text(target.read_text(encoding="utf-8") + "\n# tamper\n",
                           encoding="utf-8")

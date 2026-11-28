@@ -67,14 +67,14 @@ mode 由 agent 按分流问卷**建议**、由用户**拍板**（`00-admin/06-in
 | 三向追溯 | `tools/trace-build.py`（claims↔step↔图表；孤儿/`stale` 判定） |
 | 评审环 | `tools/review-pair.py`（意见↔裁定↔返修配对；收敛判据；`--require-converged`） |
 | 资产清点 | `adapters/intake-scan.py` |
-| 契约 | `contracts/`（7 件）：`analysis-manifest.schema.json`、`verify-manifest.schema.json`、`worklist.schema.md`、`adoption.schema.md`、`traceability.schema.md`、`review-loop.schema.md`、`stage-map.yaml` |
+| 契约 | `contracts/`（8 件）：`analysis-manifest.schema.json`、`verify-manifest.schema.json`、`worklist.schema.md`、`adoption.schema.md`、`traceability.schema.md`、`review-loop.schema.md`、`waivers.schema.md`、`stage-map.yaml` |
 | 入口模式 | `modes/data-first.yaml` |
 | 领域基类 | `profiles/00-base-empirical.yaml` |
 | 任务库 | `assets/tasks/*.yaml`（一个任务一个文件；加任务不改生成器） |
 | 领域档 | `profiles/*.yaml`（10 档，`extends` 只写差异；`axes.reporting` → 按规范展开任务） |
 | 碎片库 | `static/`（GB/T 7714 + STROBE/CONSORT/PRISMA/COREQ/SRQR，`manifest.yaml` 双向校验） |
 | 运行手册 | `references/{00,20,30,31,40,50,60,70}-*.md` |
-| 守卫 | `scripts/guards/10-doc-refs.py`（文档↔磁盘·发布面后缀）、`25-layering.py`（分层边界）、`30-verify-selftest.py`（判据自测 + 三份断言白名单一致）、`40-profiles.py`（10 档可解析/有差异/换档必变） |
+| 守卫 | `10-doc-refs.py`（文档↔磁盘·发布面后缀）、`25-layering.py`（分层边界）、`30-verify-selftest.py`（判据自测）、`40-profiles.py`（10 档可解析/有差异/换档必变）、`50-parity.py`（**口径一致性**：围栏/claim 正则/citekey/多表解析/发布面/断言白名单六对必须相等） |
 | 模板 | `assets/*.template.*` |
 
 ## 硬约束（继承的语义不变量）
